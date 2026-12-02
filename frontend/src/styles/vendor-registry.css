@@ -1,0 +1,118 @@
+/*
+ * Styles required by vendored components: components listed on 21st.dev, taken from their authors' open registries.
+ * Imported by app/globals.css. Keyframes and classes here must be uniquely prefixed.
+ *
+ * Every name in this file starts with `reg-`.
+ */
+
+@theme {
+  /* Prompt Kit loaders (components/vendor/registry/loader.tsx). Upstream shipped these as a Tailwind v3 config block. */
+  --animate-reg-typing: reg-typing 1s infinite;
+  --animate-reg-loading-dots: reg-loading-dots 1.4s infinite;
+  --animate-reg-wave: reg-wave 1s ease-in-out infinite;
+  --animate-reg-blink: reg-blink 1s step-end infinite;
+  --animate-reg-bounce-dots: reg-bounce-dots 1.4s ease-in-out infinite;
+  --animate-reg-wave-bars: reg-wave-bars 1.2s ease-in-out infinite;
+  --animate-reg-shimmer: reg-shimmer 4s linear infinite;
+
+  /* Aceternity Spotlight (components/vendor/registry/spotlight.tsx): sweeps in once and stays. */
+  --animate-reg-spotlight: reg-spotlight 2s ease 0.75s 1 forwards;
+
+  @keyframes reg-typing {
+    0%,
+    100% {
+      transform: translateY(0);
+      opacity: 0.5;
+    }
+    50% {
+      transform: translateY(-2px);
+      opacity: 1;
+    }
+  }
+  @keyframes reg-loading-dots {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes reg-wave {
+    0%,
+    100% {
+      transform: scaleY(1);
+    }
+    50% {
+      transform: scaleY(0.6);
+    }
+  }
+  @keyframes reg-blink {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
+  }
+  @keyframes reg-bounce-dots {
+    0%,
+    100% {
+      transform: scale(0.8);
+      opacity: 0.5;
+    }
+    50% {
+      transform: scale(1.2);
+      opacity: 1;
+    }
+  }
+  @keyframes reg-wave-bars {
+    0%,
+    100% {
+      transform: scaleY(1);
+      opacity: 0.5;
+    }
+    50% {
+      transform: scaleY(0.6);
+      opacity: 1;
+    }
+  }
+  @keyframes reg-shimmer {
+    0% {
+      background-position: 200% 50%;
+    }
+    100% {
+      background-position: -200% 50%;
+    }
+  }
+  @keyframes reg-spotlight {
+    0% {
+      opacity: 0;
+      transform: translate(-72%, -62%) scale(0.5);
+    }
+    100% {
+      opacity: 1;
+      transform: translate(-50%, -40%) scale(1);
+    }
+  }
+}
+
+/*
+ * Kokonut UI "AI Text Loading" (components/vendor/registry/ai-text-loading.tsx).
+ * A soft brightness wave runs through the letters. Upstream injected this with an inline <style> tag.
+ */
+@keyframes reg-ai-wave {
+  50% {
+    opacity: 0.3;
+  }
+}
+.reg-ai-wave {
+  animation: reg-ai-wave 1.6s ease-in-out infinite both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reg-ai-wave {
+    animation: none;
+  }
+}

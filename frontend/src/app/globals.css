@@ -1,0 +1,1618 @@
+@import "tailwindcss";
+@import "../styles/vendor-reactbits.css";
+@import "../styles/vendor-magicui.css";
+@import "../styles/vendor-registry.css";
+@import "../styles/vendor-uiverse.css";
+
+/*
+ * Arbor Ledger design system.
+ *
+ * Two themes, one set of semantic tokens:
+ *   data-theme="paper"    light: off-white canvas, white surfaces, black controls, green accent  (client portal)
+ *   data-theme="console"  dark: near-black canvas, one lime signal colour                        (employee portal, landing)
+ *
+ * Colour carries one meaning everywhere: whose move it is.
+ *   accent / ok = the machine is handling it     warn   = waiting on the firm's employee
+ *   info        = waiting on the client          danger = blocked
+ *
+ * Tailwind's default palette is removed on purpose: only the semantic utilities below exist
+ * (bg-surface, text-ink-2, border-line, text-warn-fg ...), so nothing can drift back to stock slate/blue.
+ *
+ * Kit defaults (cards, buttons, inputs, badges, tables ...) live in `@layer components` as plain CSS so that any
+ * Tailwind utility passed through `className` (later `utilities` layer) always wins.
+ */
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --breakpoint-3xl: 112rem;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
+
+  --animate-fade-in: fade-in 0.2s ease-out both;
+  --animate-slide-in-right: slide-in-right 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-up: slide-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-rise: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  --animate-ping-slow: ping-slow 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-scan: scan 2.4s cubic-bezier(0.76, 0, 0.24, 1) infinite;
+  --animate-caret: caret 1.1s steps(1) infinite;
+  --animate-sheen: sheen 2.6s linear infinite;
+  --animate-march: march 0.9s linear infinite;
+}
+
+/* `inline` so utilities read the runtime variables where they are used (theme scopes can nest). */
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* one typeface: there is no display or serif family (the old display alias pointed at Geist, which text inherits) */
+
+  /* surfaces */
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-raised: var(--raised);
+  --color-well: var(--well);
+  --color-hover: var(--hover);
+  --color-field: var(--field);
+  --color-scrim: var(--scrim);
+
+  /* ink */
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-invert: var(--btn-bg);
+  --color-on-invert: var(--btn-fg);
+
+  /* lines */
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+
+  /* accent (brand signal) */
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-fg);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-muted: var(--accent-muted);
+  --color-accent-line: var(--accent-line);
+  --color-on-accent: var(--on-accent);
+  --color-leaf: var(--leaf);
+
+  /* status: solid (dots, bars, fills) / fg (text) / soft (tint) / line (border) */
+  --color-ok: var(--ok);
+  --color-ok-fg: var(--ok-fg);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-line: var(--ok-line);
+  --color-warn: var(--warn);
+  --color-warn-fg: var(--warn-fg);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
+  --color-info: var(--info);
+  --color-info-fg: var(--info-fg);
+  --color-info-soft: var(--info-soft);
+  --color-info-line: var(--info-line);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-line: var(--danger-line);
+  --color-on-solid: var(--on-solid);
+
+  /* chart series: 1 primary, 2 quiet comparison, 3 signal, 4 second signal */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+
+  /* shadcn-style aliases so vendored registry components resolve to our tokens */
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--raised);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--btn-bg);
+  --color-primary-foreground: var(--btn-fg);
+  --color-secondary: var(--well);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--well);
+  --color-muted-foreground: var(--ink-3);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-input: var(--line-2);
+  --color-ring: var(--focus);
+
+  --shadow-card: var(--elev-1);
+  --shadow-pop: var(--elev-2);
+  --shadow-float: var(--elev-3);
+  --shadow-glow: var(--glow);
+
+  --radius-card: var(--r-card);
+  --radius-ctl: var(--r-ctl);
+}
+
+@custom-variant paper (&:where([data-theme="paper"], [data-theme="paper"] *));
+/* `dark:` in vendored registry components means "inside the console theme", never the OS setting */
+@custom-variant dark (&:where([data-theme="console"], [data-theme="console"] *));
+@custom-variant console (&:where([data-theme="console"], [data-theme="console"] *));
+
+/* Theme-independent glyphs used as CSS masks (they take the colour of the element's background). */
+:root {
+  /* lucide "x" at stroke 1.75: the clear button of search fields */
+  --clear-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
+}
+
+/* ───────────────────────────── theme: paper (default) ───────────────────────────── */
+:root,
+[data-theme="paper"] {
+  --canvas: #f6f6f4;
+  --surface: #ffffff;
+  --surface-hover: #fafaf9;
+  --raised: #ffffff;
+  --well: #f1f1ef;
+  --hover: rgb(17 19 18 / 0.045);
+  --field: #ffffff;
+  --scrim: rgb(17 19 18 / 0.4);
+
+  --ink: #111312;
+  --ink-2: #434845;
+  --ink-3: #666a67;
+  --ink-4: #a4a8a4;
+
+  --line: rgb(17 19 18 / 0.09);
+  --line-2: rgb(17 19 18 / 0.16);
+  --tx: rgb(17 19 18 / 0.06);
+
+  --accent: #1d6e45;
+  --accent-fg: #175a39;
+  --accent-soft: #e6f1e9;
+  --accent-muted: #cfe5d5;
+  --accent-line: #b0d2ba;
+  --on-accent: #ffffff;
+  --leaf: #bdef55;
+
+  --ok: #1f7a4a;
+  --ok-fg: #186541;
+  --ok-soft: #e4f2e8;
+  --ok-line: #bfdeca;
+  --warn: #d99211;
+  --warn-fg: #8a5805;
+  --warn-soft: #fbf1d9;
+  --warn-line: #eed9a2;
+  --info: #2f55e0;
+  --info-fg: #2743b6;
+  --info-soft: #e8ecfc;
+  --info-line: #c4cef5;
+  --danger: #d6402a;
+  --danger-fg: #a82a18;
+  --danger-soft: #fbe8e3;
+  --danger-line: #f1c5bb;
+  --on-solid: #ffffff;
+
+  --chart-1: #111312;
+  --chart-2: #c3c6c2;
+  --chart-3: #1d6e45;
+  --chart-4: #2f55e0;
+
+  --btn-bg: #111312;
+  --btn-fg: #ffffff;
+  --btn-bg-hover: #2a2e2c;
+  --btn-shadow: 0 1px 2px rgb(17 19 18 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.1);
+
+  --focus: #1d6e45;
+  --ring: rgb(29 110 69 / 0.2);
+  --selection: rgb(29 110 69 / 0.18);
+  --selection-ink: #111312;
+
+  --switch-knob: #ffffff;
+  --switch-knob-on: #ffffff;
+
+  --r-card: 12px;
+  --r-ctl: 8px;
+  --elev-1: 0 1px 2px rgb(17 19 18 / 0.04), 0 0 0 0 transparent;
+  --elev-2: 0 12px 28px -12px rgb(17 19 18 / 0.18), 0 2px 6px rgb(17 19 18 / 0.06);
+  --elev-3: 0 32px 64px -24px rgb(17 19 18 / 0.3), 0 6px 16px rgb(17 19 18 / 0.08);
+  --glow: 0 0 0 1px rgb(29 110 69 / 0.25), 0 8px 28px -10px rgb(29 110 69 / 0.4);
+
+  --title-font: var(--font-sans);
+  --title-weight: 600;
+  --title-tracking: -0.03em;
+  --title-scale: 1.07;
+
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23666a67' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+
+  color-scheme: light;
+}
+
+/* ───────────────────────────── theme: console ───────────────────────────── */
+[data-theme="console"] {
+  --canvas: #090b0a;
+  --surface: #0f1211;
+  --surface-hover: #151917;
+  --raised: #171b19;
+  --well: #0b0d0c;
+  --hover: rgb(255 255 255 / 0.055);
+  --field: #0b0d0c;
+  --scrim: rgb(0 0 0 / 0.64);
+
+  --ink: #e8ebe7;
+  --ink-2: #a6ada8;
+  --ink-3: #808983;
+  --ink-4: #49504c;
+
+  --line: rgb(255 255 255 / 0.085);
+  --line-2: rgb(255 255 255 / 0.15);
+  --tx: rgb(255 255 255 / 0.055);
+
+  --accent: #c3f251;
+  --accent-fg: #c3f251;
+  --accent-soft: rgb(195 242 81 / 0.1);
+  --accent-muted: rgb(195 242 81 / 0.2);
+  --accent-line: rgb(195 242 81 / 0.28);
+  --on-accent: #0c1205;
+  --leaf: #c3f251;
+
+  --ok: #c3f251;
+  --ok-fg: #c3f251;
+  --ok-soft: rgb(195 242 81 / 0.1);
+  --ok-line: rgb(195 242 81 / 0.24);
+  --warn: #f3b341;
+  --warn-fg: #f6c365;
+  --warn-soft: rgb(243 179 65 / 0.11);
+  --warn-line: rgb(243 179 65 / 0.26);
+  --info: #6db5ff;
+  --info-fg: #8fc6ff;
+  --info-soft: rgb(109 181 255 / 0.11);
+  --info-line: rgb(109 181 255 / 0.26);
+  --danger: #ff6b57;
+  --danger-fg: #ff8b7a;
+  --danger-soft: rgb(255 107 87 / 0.11);
+  --danger-line: rgb(255 107 87 / 0.28);
+  --on-solid: #0a0c0b;
+
+  --chart-1: #e8ebe7;
+  --chart-2: #49504c;
+  --chart-3: #c3f251;
+  --chart-4: #6db5ff;
+
+  --btn-bg: #c3f251;
+  --btn-fg: #0c1205;
+  --btn-bg-hover: #d5f97d;
+  /* a flat fill with a 1px top highlight; no outer glow (shadows are for overlays) */
+  --btn-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
+
+  --focus: #c3f251;
+  --ring: rgb(195 242 81 / 0.22);
+  --selection: rgb(195 242 81 / 0.3);
+  --selection-ink: #f4f7f2;
+
+  --switch-knob: #a6ada8;
+  --switch-knob-on: #0c1205;
+
+  --r-card: 10px;
+  --r-ctl: 7px;
+  --elev-1: inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --elev-2: 0 18px 44px -14px rgb(0 0 0 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --elev-3: 0 44px 88px -28px rgb(0 0 0 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --glow: 0 0 0 1px rgb(195 242 81 / 0.3), 0 0 32px -6px rgb(195 242 81 / 0.35);
+
+  --title-font: var(--font-sans);
+  --title-weight: 600;
+  --title-tracking: -0.03em;
+  --title-scale: 0.93;
+
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23808983' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+
+  color-scheme: dark;
+}
+
+/* Any themed scope paints its own ink; the page background follows the root scope of the route. */
+[data-theme] {
+  color: var(--ink);
+}
+html:has([data-theme-root="console"]) {
+  background: #090b0a;
+  color-scheme: dark;
+}
+html:has([data-theme-root="paper"]) {
+  background: #f6f6f4;
+  color-scheme: light;
+}
+
+/* ───────────────────────────── keyframes ───────────────────────────── */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes slide-in-right {
+  from {
+    opacity: 0.4;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.78);
+  }
+}
+@keyframes ping-slow {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  80%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@keyframes scan {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+@keyframes caret {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sheen {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@keyframes march {
+  to {
+    background-position: 8px 0;
+  }
+}
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ui-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+@keyframes ui-toast-life {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+/* ───────────────────────────── base ───────────────────────────── */
+@layer base {
+  html {
+    height: 100%;
+    -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: auto;
+    background: var(--canvas);
+  }
+
+  body {
+    min-height: 100%;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: var(--selection);
+    color: var(--selection-ink);
+  }
+
+  /* Focus: visible for keyboard users only, in the theme's signal colour. */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* Thin, quiet scrollbars. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--line-2);
+    border-radius: 9999px;
+    border: 2.5px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-4);
+    border: 2.5px solid transparent;
+    background-clip: content-box;
+  }
+
+  /* No italics in this interface: emphasis is carried by weight. */
+  em,
+  i,
+  cite,
+  dfn,
+  var,
+  address {
+    font-style: normal;
+  }
+  em,
+  i {
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  /* native numerals line up everywhere */
+  table,
+  input,
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ───────────────────────────── kit defaults ───────────────────────────── */
+@layer components {
+  /* Tone palette shared by Badge, ProgressBar, Callout, Stat deltas.
+     Tone names are kept from the first kit; each now maps to a meaning, not a hue. */
+  .ui-tone-slate {
+    --tone-bg: var(--well);
+    --tone-fg: var(--ink-2);
+    --tone-border: var(--line);
+    --tone-solid: var(--ink-3);
+  }
+  .ui-tone-blue {
+    --tone-bg: var(--info-soft);
+    --tone-fg: var(--info-fg);
+    --tone-border: var(--info-line);
+    --tone-solid: var(--info);
+  }
+  .ui-tone-teal,
+  .ui-tone-violet {
+    --tone-bg: var(--accent-soft);
+    --tone-fg: var(--accent-fg);
+    --tone-border: var(--accent-line);
+    --tone-solid: var(--accent);
+  }
+  .ui-tone-emerald {
+    --tone-bg: var(--ok-soft);
+    --tone-fg: var(--ok-fg);
+    --tone-border: var(--ok-line);
+    --tone-solid: var(--ok);
+  }
+  .ui-tone-amber {
+    --tone-bg: var(--warn-soft);
+    --tone-fg: var(--warn-fg);
+    --tone-border: var(--warn-line);
+    --tone-solid: var(--warn);
+  }
+  .ui-tone-rose {
+    --tone-bg: var(--danger-soft);
+    --tone-fg: var(--danger-fg);
+    --tone-border: var(--danger-line);
+    --tone-solid: var(--danger);
+  }
+
+  /* ── Type ── */
+  /* Small label: quiet, sentence case. Used for eyebrows, field names and stat labels. */
+  .ui-label {
+    color: var(--ink-3);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1rem;
+  }
+  /* Page / section title. */
+  .ui-title {
+    color: var(--ink);
+    font-family: var(--title-font);
+    font-weight: var(--title-weight);
+    letter-spacing: var(--title-tracking);
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  /* Big number: tabular, tight. */
+  .ui-figure {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .ui-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .ui-kbd {
+    display: inline-flex;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.3125rem;
+    border: 1px solid var(--line-2);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  /* ── Card ── */
+  .ui-card {
+    /* lets a card shrink inside grid / flex tracks so wide tables scroll instead of stretching the page */
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    box-shadow: var(--elev-1);
+  }
+  .ui-card-pad {
+    padding: 1rem;
+  }
+  @media (min-width: 640px) {
+    .ui-card-pad {
+      padding: 1.25rem;
+    }
+  }
+  a.ui-card,
+  .ui-card-link {
+    display: block;
+    transition:
+      border-color 0.18s ease,
+      box-shadow 0.18s ease,
+      background-color 0.18s ease,
+      transform 0.18s var(--ease-out-expo);
+  }
+  a.ui-card:hover,
+  .ui-card-link:hover {
+    border-color: var(--line-2);
+    background: var(--surface-hover);
+  }
+
+  /* ── Buttons ── */
+  .ui-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    border-radius: var(--r-ctl);
+    font-weight: 500;
+    letter-spacing: -0.006em;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease,
+      box-shadow 0.16s ease,
+      opacity 0.16s ease,
+      transform 0.12s ease;
+  }
+  .ui-btn:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.98);
+  }
+  .ui-btn:disabled,
+  .ui-btn[aria-disabled="true"] {
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  /* Disabled reads as switched off, not as a dimmer version of the same button: a neutral well with quiet ink.
+     (A button that is busy keeps its own colour and shows its spinner; see aria-busy below.) */
+  .ui-btn:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
+    background: var(--well);
+    color: var(--ink-4);
+    border-color: var(--line-2);
+  }
+  .ui-btn-ghost:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
+    background: transparent;
+    border-color: transparent;
+  }
+  .ui-btn-outline:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
+    background: transparent;
+  }
+  .ui-btn[aria-busy="true"] {
+    cursor: progress;
+    opacity: 0.8;
+  }
+  .ui-btn-block {
+    display: flex;
+    width: 100%;
+  }
+  .ui-btn-sm {
+    height: 1.875rem;
+    padding: 0 0.625rem;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+  }
+  .ui-btn-md {
+    height: 2.25rem;
+    padding: 0 0.875rem;
+    font-size: 0.84375rem;
+  }
+  .ui-btn-lg {
+    height: 2.875rem;
+    padding: 0 1.25rem;
+    font-size: 0.9375rem;
+  }
+  .ui-btn-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+  }
+  .ui-btn-icon > svg {
+    width: 0.9375rem;
+    height: 0.9375rem;
+    stroke-width: 1.75;
+  }
+  .ui-btn-lg .ui-btn-icon > svg {
+    width: 1.0625rem;
+    height: 1.0625rem;
+  }
+
+  .ui-btn-primary {
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    box-shadow: var(--btn-shadow);
+  }
+  .ui-btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--btn-bg-hover);
+  }
+  .ui-btn-secondary {
+    background: var(--surface);
+    color: var(--ink);
+    border-color: var(--line-2);
+  }
+  .ui-btn-secondary:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--surface-hover);
+    border-color: var(--ink-4);
+  }
+  .ui-btn-outline {
+    background: transparent;
+    color: var(--accent-fg);
+    border-color: var(--accent-line);
+  }
+  .ui-btn-outline:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .ui-btn-ghost {
+    background: transparent;
+    color: var(--ink-2);
+  }
+  .ui-btn-ghost:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .ui-btn-danger {
+    background: var(--danger);
+    color: var(--on-solid);
+  }
+  .ui-btn-danger:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: color-mix(in oklab, var(--danger) 86%, var(--ink));
+  }
+  .ui-btn-success {
+    background: var(--ok);
+    color: var(--on-solid);
+  }
+  .ui-btn-success:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: color-mix(in oklab, var(--ok) 86%, var(--ink));
+  }
+  .ui-btn-danger:focus-visible {
+    outline-color: var(--danger);
+  }
+  .ui-btn-success:focus-visible {
+    outline-color: var(--ok);
+  }
+
+  .ui-iconbtn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid transparent;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease,
+      border-color 0.16s ease;
+  }
+  .ui-iconbtn:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .ui-iconbtn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .ui-iconbtn-sm {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: calc(var(--r-ctl) - 2px);
+  }
+  .ui-iconbtn-outline {
+    background: var(--surface);
+    border-color: var(--line-2);
+  }
+  .ui-iconbtn > .ui-btn-icon > svg {
+    width: 1.0625rem;
+    height: 1.0625rem;
+  }
+  .ui-iconbtn-sm > .ui-btn-icon > svg {
+    width: 0.9375rem;
+    height: 0.9375rem;
+  }
+
+  /* ── Form controls ── */
+  .ui-input {
+    display: block;
+    width: 100%;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-ctl);
+    background-color: var(--field);
+    color: var(--ink);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    outline: none;
+    transition:
+      border-color 0.16s ease,
+      box-shadow 0.16s ease,
+      background-color 0.16s ease;
+  }
+  /* (the 16px phone size that stops iOS zooming into a focused field is set outside the layers, at the end) */
+  /* placeholders carry real hints ("https://…", "Find a client"): ink-3 keeps them at 4.5:1 or better in both themes */
+  .ui-input::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  /* type="search": the browser's clear button drawn as the kit's 16px x in ink-3 (it clears the field and fires
+     the input event as before; Esc clears it too) */
+  .ui-input::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  .ui-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    margin-left: 0.375rem;
+    border-radius: 4px;
+    background-color: var(--ink-3);
+    -webkit-mask: var(--clear-glyph) center / 1rem 1rem no-repeat;
+    mask: var(--clear-glyph) center / 1rem 1rem no-repeat;
+    cursor: pointer;
+  }
+  .ui-input::-webkit-search-cancel-button:hover {
+    background-color: var(--ink);
+  }
+  .ui-input:hover:not(:disabled):not(:focus) {
+    border-color: var(--ink-4);
+  }
+  .ui-input:focus,
+  .ui-input:focus-visible {
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px var(--ring);
+    outline: none;
+  }
+  .ui-input:disabled {
+    background-color: var(--well);
+    color: var(--ink-4);
+    cursor: not-allowed;
+  }
+  .ui-input[readonly] {
+    background-color: var(--well);
+  }
+  .ui-input[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  .ui-input[aria-invalid="true"]:focus {
+    box-shadow: 0 0 0 3px var(--danger-soft);
+  }
+  textarea.ui-input {
+    height: auto;
+    min-height: 5rem;
+    padding: 0.5rem 0.75rem;
+    line-height: 1.5;
+    resize: vertical;
+  }
+  select.ui-input {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: var(--select-arrow);
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 1.125rem;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+  input[type="file"].ui-input {
+    height: auto;
+    padding: 0.375rem 0.5rem;
+    cursor: pointer;
+  }
+  input[type="file"].ui-input::file-selector-button {
+    margin-right: 0.75rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--line-2);
+    border-radius: calc(var(--r-ctl) - 2px);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .ui-switch {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 1.25rem;
+    border-radius: 9999px;
+    background: var(--line-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: background-color 0.2s ease;
+  }
+  .ui-switch::after {
+    content: "";
+    position: absolute;
+    top: 0.1875rem;
+    left: 0.1875rem;
+    width: 0.875rem;
+    height: 0.875rem;
+    border-radius: 9999px;
+    background: var(--switch-knob);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    transition:
+      transform 0.24s var(--ease-out-expo),
+      background-color 0.2s ease,
+      width 0.2s ease;
+  }
+  [aria-checked="true"] > .ui-switch {
+    background: var(--accent);
+  }
+  [aria-checked="true"] > .ui-switch::after {
+    background: var(--switch-knob-on);
+    transform: translateX(1rem);
+  }
+
+  /* ── Badge: a quiet rectangular tag, never a pastel pill ── */
+  .ui-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    max-width: 100%;
+    padding: 0.0625rem 0.4375rem;
+    border: 1px solid var(--tone-border, var(--line));
+    border-radius: 6px;
+    background: var(--tone-bg, var(--well));
+    color: var(--tone-fg, var(--ink-2));
+    font-size: 0.71875rem;
+    font-weight: 500;
+    letter-spacing: -0.003em;
+    line-height: 1.125rem;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  .ui-badge-dot {
+    width: 0.375rem;
+    height: 0.375rem;
+    flex-shrink: 0;
+    border-radius: 2px;
+    background: var(--tone-solid, var(--ink-3));
+  }
+  .ui-badge-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .ui-badge-icon > svg {
+    width: 0.6875rem;
+    height: 0.6875rem;
+  }
+
+  /* ── Table: mono heads, hairlines, mono numerals ── */
+  .ui-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    --table-fade: 2.5rem;
+  }
+  /* part of the table is out of view: fade that edge so the sideways scroll is visible (set by Table) */
+  .ui-table-wrap[data-overflow="end"] {
+    mask-image: linear-gradient(to right, black calc(100% - var(--table-fade)), transparent);
+  }
+  .ui-table-wrap[data-overflow="start"] {
+    mask-image: linear-gradient(to right, transparent, black var(--table-fade));
+  }
+  .ui-table-wrap[data-overflow="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--table-fade),
+      black calc(100% - var(--table-fade)),
+      transparent
+    );
+  }
+  .ui-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+    font-size: 0.84375rem;
+  }
+  /* wider tables keep readable columns and scroll sideways instead of crushing their cells */
+  .ui-table:has(.ui-th:nth-child(4)) {
+    min-width: 34rem;
+  }
+  .ui-table:has(.ui-th:nth-child(6)) {
+    min-width: 44rem;
+  }
+  .ui-th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 0.5625rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-3);
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .ui-td {
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-2);
+    vertical-align: middle;
+  }
+  /* The outer gutter: the first and last cell of a row line up with a card's padding. */
+  .ui-th:first-child,
+  .ui-td:first-child {
+    padding-left: 1.25rem;
+  }
+  .ui-th:last-child,
+  .ui-td:last-child {
+    padding-right: 1.25rem;
+  }
+  /* Dense rows (<Table dense>): about 36px, for the employee portal's long lists. */
+  .ui-table-dense .ui-th {
+    padding-top: 0.4375rem;
+    padding-bottom: 0.4375rem;
+  }
+  .ui-table-dense .ui-td {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  .ui-tbody > tr {
+    transition: background-color 0.12s ease;
+  }
+  .ui-tbody > tr:hover {
+    background: var(--hover);
+  }
+  .ui-tbody > tr:last-child > .ui-td {
+    border-bottom-width: 0;
+  }
+  .ui-tr-click {
+    cursor: pointer;
+  }
+  /* the table wrapper scrolls (and so clips), so a focused row draws its ring inside its own edges */
+  .ui-tr-click:focus-visible {
+    outline-offset: -2px;
+  }
+  .ui-tr-selected,
+  .ui-tbody > tr.ui-tr-selected:hover {
+    background: var(--accent-soft);
+  }
+  .ui-tr-selected > .ui-td:first-child {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .ui-num {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .ui-th.ui-num {
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    letter-spacing: 0;
+  }
+  /* A column hidden below a width (<Th hideBelow="@2xl">) hands the outer gutter to its neighbour while it is
+     hidden, so the first and last visible cells still line up with the card's padding. */
+  @container (width < 24rem) {
+    .ui-table [data-hide="@sm"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="@sm"]:last-child) { padding-right: 1.25rem; }
+  }
+  @container (width < 28rem) {
+    .ui-table [data-hide="@md"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="@md"]:last-child) { padding-right: 1.25rem; }
+  }
+  @container (width < 32rem) {
+    .ui-table [data-hide="@lg"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="@lg"]:last-child) { padding-right: 1.25rem; }
+  }
+  @container (width < 36rem) {
+    .ui-table [data-hide="@xl"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="@xl"]:last-child) { padding-right: 1.25rem; }
+  }
+  @container (width < 42rem) {
+    .ui-table [data-hide="@2xl"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="@2xl"]:last-child) { padding-right: 1.25rem; }
+  }
+  @container (width < 48rem) {
+    .ui-table [data-hide="@3xl"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="@3xl"]:last-child) { padding-right: 1.25rem; }
+  }
+  @container (width < 56rem) {
+    .ui-table [data-hide="@4xl"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="@4xl"]:last-child) { padding-right: 1.25rem; }
+  }
+  @container (width < 64rem) {
+    .ui-table [data-hide="@5xl"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="@5xl"]:last-child) { padding-right: 1.25rem; }
+  }
+  @media (width < 40rem) {
+    .ui-table [data-hide="sm"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="sm"]:last-child) { padding-right: 1.25rem; }
+  }
+  @media (width < 48rem) {
+    .ui-table [data-hide="md"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="md"]:last-child) { padding-right: 1.25rem; }
+  }
+  @media (width < 64rem) {
+    .ui-table [data-hide="lg"]:first-child + * { padding-left: 1.25rem; }
+    .ui-table :nth-last-child(2):has(+ [data-hide="lg"]:last-child) { padding-right: 1.25rem; }
+  }
+
+  /* ── Feedback ── */
+  .ui-spinner {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    animation: ui-spin 0.7s linear infinite;
+  }
+  .ui-skeleton {
+    display: block;
+    height: 1rem;
+    border-radius: 5px;
+    background: linear-gradient(90deg, var(--hover) 25%, var(--line-2) 40%, var(--hover) 60%);
+    background-size: 300% 100%;
+    animation: ui-shimmer 1.6s ease-in-out infinite;
+  }
+  .ui-progress {
+    display: block;
+    width: 100%;
+    height: 0.25rem;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--line);
+  }
+  .ui-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tone-solid, var(--accent));
+    transition: width 0.6s var(--ease-out-expo);
+  }
+
+  /* ── Callout: a plain surface with a hairline; the tone is a status marker beside the words (no tint, no side bar) ── */
+  .ui-callout {
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+  }
+
+  /* ── StatStrip: figures on one surface, a hairline between cells (the 1px grid gaps show the line colour) ──
+     The strip is a size container: it folds with its own width, so it holds up beside the docked assistant.
+     data-cols is the most figures per row. Two columns when narrow; then 3 or 4; then all on one row. A short last
+     row is evened out (the :where() parts keep these rules at one specificity so the later width wins). */
+  .ui-strip {
+    container-type: inline-size;
+    overflow: hidden;
+  }
+  .ui-strip-grid {
+    display: grid;
+    gap: 1px;
+    background: var(--line);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ui-strip-grid[data-cols="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-strip-grid > * {
+    min-width: 0;
+    background-color: var(--surface);
+    padding: 1rem;
+  }
+  .ui-strip-grid > :focus-visible {
+    outline-offset: -2px;
+  }
+  /* two per row: an odd figure out takes the whole last row */
+  .ui-strip-grid > :where(:nth-child(2n + 1):last-child) {
+    grid-column: 1 / -1;
+  }
+  @container (min-width: 32rem) {
+    .ui-strip-grid[data-cols="3"] {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .ui-strip-grid[data-cols="3"] > * {
+      grid-column: span 2;
+    }
+    .ui-strip-grid[data-cols="3"] > :where(:nth-child(3n + 1):last-child) {
+      grid-column: 1 / -1;
+    }
+    .ui-strip-grid[data-cols="3"] > :where(:nth-child(3n + 1):nth-last-child(2), :nth-child(3n + 1):nth-last-child(2) ~ *) {
+      grid-column: span 3;
+    }
+  }
+  @container (min-width: 36rem) {
+    .ui-strip-grid:is([data-cols="5"], [data-cols="6"]) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .ui-strip-grid:is([data-cols="5"], [data-cols="6"]) > * {
+      grid-column: span 2;
+    }
+    .ui-strip-grid:is([data-cols="5"], [data-cols="6"]) > :where(:nth-child(3n + 1):nth-last-child(2), :nth-child(3n + 1):nth-last-child(2) ~ *) {
+      grid-column: span 3;
+    }
+  }
+  @container (min-width: 42rem) {
+    .ui-strip-grid > * {
+      padding: 1.25rem;
+    }
+    .ui-strip-grid:is([data-cols="4"], [data-cols="7"], [data-cols="8"]) {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+    .ui-strip-grid:is([data-cols="4"], [data-cols="7"], [data-cols="8"]) > * {
+      grid-column: span 3;
+    }
+    .ui-strip-grid:is([data-cols="4"], [data-cols="7"], [data-cols="8"]) > :where(:nth-child(4n + 1):last-child) {
+      grid-column: 1 / -1;
+    }
+    .ui-strip-grid:is([data-cols="4"], [data-cols="7"], [data-cols="8"]) > :where(:nth-child(4n + 1):nth-last-child(2), :nth-child(4n + 1):nth-last-child(2) ~ *) {
+      grid-column: span 6;
+    }
+    .ui-strip-grid:is([data-cols="4"], [data-cols="7"], [data-cols="8"]) > :where(:nth-child(4n + 1):nth-last-child(3), :nth-child(4n + 1):nth-last-child(3) ~ *) {
+      grid-column: span 4;
+    }
+  }
+  /* every figure on one row once each cell has about 10.5rem */
+  @container (min-width: 56rem) {
+    .ui-strip-grid[data-cols="5"] {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .ui-strip-grid[data-cols="5"] > * {
+      grid-column: auto;
+    }
+  }
+  @container (min-width: 64rem) {
+    .ui-strip-grid[data-cols="6"] {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .ui-strip-grid[data-cols="6"] > * {
+      grid-column: auto;
+    }
+  }
+  @container (min-width: 72rem) {
+    .ui-strip-grid[data-cols="7"] {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+    .ui-strip-grid[data-cols="7"] > * {
+      grid-column: auto;
+    }
+  }
+  @container (min-width: 80rem) {
+    .ui-strip-grid[data-cols="8"] {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+    }
+    .ui-strip-grid[data-cols="8"] > * {
+      grid-column: auto;
+    }
+  }
+
+  /* ── Tabs: a list wider than its box fades out at the clipped edge, where a chevron button scrolls it. The fade is
+     clear under the chevron and solid again at --tabs-fade. The list's scroll-padding is that same width: Tabs reads
+     it to keep the selected tab clear of the fade. ── */
+  .ui-tabs {
+    --tabs-chevron: 1.75rem;
+    --tabs-fade: 4.5rem;
+  }
+  .ui-tabs-list {
+    scroll-padding-inline: var(--tabs-fade);
+  }
+  .ui-tabs-list[data-overflow="end"] {
+    mask-image: linear-gradient(to right, black calc(100% - var(--tabs-fade)), transparent calc(100% - var(--tabs-chevron)));
+  }
+  .ui-tabs-list[data-overflow="start"] {
+    mask-image: linear-gradient(to right, transparent var(--tabs-chevron), black var(--tabs-fade));
+  }
+  .ui-tabs-list[data-overflow="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent var(--tabs-chevron),
+      black var(--tabs-fade),
+      black calc(100% - var(--tabs-fade)),
+      transparent calc(100% - var(--tabs-chevron))
+    );
+  }
+
+  /* ── Drawer footer: on a phone the buttons share each row evenly instead of trailing off to the right ── */
+  @media (max-width: 639px) {
+    .ui-drawer-foot > .ui-btn {
+      flex: 1 1 auto;
+    }
+  }
+
+  /* ── Stat: a column (label, figure, sub line, instrument pinned to the foot) ── */
+  .ui-stat,
+  a.ui-stat {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+  /* A linked Stat: a small arrow in its top-right corner (it takes no width from the label) ... */
+  .ui-stat-arrow {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    color: var(--ink-4);
+    pointer-events: none;
+    transition: color 0.15s ease;
+  }
+  .ui-stat-arrow > svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+  .ui-stat:hover > .ui-stat-arrow,
+  .ui-stat:focus-visible > .ui-stat-arrow {
+    color: var(--ink-2);
+  }
+  /* ... and, when bare, a hover wash over whatever surface it sits on. */
+  .ui-stat-link:hover {
+    background-image: linear-gradient(var(--hover), var(--hover));
+  }
+  .ui-stat-link:focus-visible {
+    outline-offset: -2px;
+  }
+  /* In a StatStrip the cells of a row share their row lines (subgrid): labels, figures, notes and instruments line up
+     across the row even when one label wraps to two lines. */
+  @supports (grid-template-rows: subgrid) {
+    .ui-strip-grid > * {
+      grid-row: span 4;
+    }
+    .ui-strip-grid > .ui-stat {
+      display: grid;
+      grid-template-rows: subgrid;
+    }
+    .ui-strip-grid > .ui-stat > .ui-stat-head {
+      grid-row: 1;
+    }
+    .ui-strip-grid > .ui-stat > .ui-stat-value {
+      grid-row: 2;
+    }
+    .ui-strip-grid > .ui-stat > .ui-stat-sub {
+      grid-row: 3;
+    }
+    .ui-strip-grid > .ui-stat > .ui-stat-visual {
+      grid-row: 4;
+    }
+    .ui-strip-grid > .ui-stat > .ui-stat-visual[data-first] {
+      grid-row: 3;
+    }
+    .ui-strip-grid > .ui-stat:has(> .ui-stat-visual[data-first]) > .ui-stat-sub {
+      grid-row: 4;
+    }
+  }
+
+  /* ── Markdown ── */
+  .ui-md {
+    color: var(--ink-2);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .ui-md > * + * {
+    margin-top: 0.625rem;
+  }
+  .ui-md h1,
+  .ui-md h2,
+  .ui-md h3,
+  .ui-md h4,
+  .ui-md h5,
+  .ui-md h6 {
+    color: var(--ink);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+  }
+  .ui-md h1 {
+    font-size: 1.0625rem;
+  }
+  .ui-md h2 {
+    font-size: 0.9375rem;
+  }
+  .ui-md h3 {
+    font-size: 0.875rem;
+  }
+  .ui-md h4,
+  .ui-md h5,
+  .ui-md h6 {
+    color: var(--ink-3);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .ui-md > h1:not(:first-child),
+  .ui-md > h2:not(:first-child),
+  .ui-md > h3:not(:first-child) {
+    margin-top: 1.125rem;
+  }
+  .ui-md strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ui-md a {
+    color: var(--accent-fg);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-line);
+    text-underline-offset: 3px;
+  }
+  .ui-md a:hover {
+    text-decoration-color: var(--accent);
+  }
+  .ui-md ul,
+  .ui-md ol {
+    padding-left: 1.25rem;
+  }
+  .ui-md ul {
+    list-style: disc;
+  }
+  .ui-md ol {
+    list-style: decimal;
+  }
+  .ui-md li + li,
+  .ui-md li > ul,
+  .ui-md li > ol {
+    margin-top: 0.25rem;
+  }
+  /* bullets are decoration (ink-4); the numbers of an ordered list are read, so they keep ink-3 contrast */
+  .ui-md li::marker {
+    color: var(--ink-4);
+  }
+  .ui-md ol > li::marker {
+    color: var(--ink-3);
+  }
+  .ui-md code {
+    padding: 0.0625rem 0.3125rem;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--well);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.8125em;
+  }
+  .ui-md pre {
+    overflow-x: auto;
+    padding: 0.75rem 0.875rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--well);
+    font-size: 0.75rem;
+    line-height: 1.55;
+  }
+  .ui-md pre code {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: inherit;
+    white-space: pre;
+  }
+  .ui-md blockquote {
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--line-2);
+    color: var(--ink-2);
+  }
+  .ui-md hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .ui-md table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+  }
+  .ui-md th,
+  .ui-md td {
+    padding: 0.375rem 0.5rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  .ui-md th {
+    color: var(--ink-3);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+}
+
+/* ───────────────────────────── utilities ───────────────────────────── */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Textures. Lay one on an absolutely positioned layer and fade it with a mask utility. */
+@utility tx-dots {
+  background-image: radial-gradient(var(--tx) 1px, transparent 1.5px);
+  background-size: 14px 14px;
+}
+@utility tx-grid {
+  background-image: linear-gradient(to right, var(--tx) 1px, transparent 1px), linear-gradient(to bottom, var(--tx) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+@utility tx-ledger {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 27px, var(--tx) 27px 28px);
+}
+@utility tx-hatch {
+  background-image: repeating-linear-gradient(-45deg, var(--tx) 0 1px, transparent 1px 6px);
+}
+@utility mask-fade-b {
+  mask-image: linear-gradient(to bottom, black 30%, transparent);
+}
+@utility mask-fade-t {
+  mask-image: linear-gradient(to top, black 30%, transparent);
+}
+@utility mask-fade-r {
+  mask-image: linear-gradient(to right, black 55%, transparent);
+}
+@utility mask-fade-x {
+  mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+}
+@utility mask-fade-y {
+  mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+}
+@utility mask-radial {
+  mask-image: radial-gradient(ellipse at center, black 25%, transparent 72%);
+}
+
+/* A hairline that draws itself: a 1px gradient rule that fades at both ends. */
+@utility rule-fade {
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--line-2) 18%, var(--line-2) 82%, transparent);
+}
+
+/* Outside the layers on purpose: below 640px every kit field is 16px, which stops iOS zooming the page when it is
+   focused. A text-size utility passed through `className` (a later layer) would otherwise undo it. */
+@media (max-width: 639px) {
+  .ui-input {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* progress indicators keep moving - they carry meaning */
+  .ui-spinner {
+    animation-duration: 0.9s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+

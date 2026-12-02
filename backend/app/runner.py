@@ -1,0 +1,278 @@
+"""Webhook dispatch + the routine runner.
+
+Every bot turn starts with a webhook from the app:
+  native  -> POST the Grok Bot routine's "POST to" URL (Authorization: Bearer <routine key>).
+             Grok Bot then drives the workflow by calling the bot API / MCP tools.
+  api/sim -> POST the in-app routine endpoint (/api/routines/{routine}/webhook), which runs the
+             same seven roles through the Grok API (function calling) or the simulated driver.
+A watchdog hands a stalled native run to the in-app runner so work never sits idle.
+"""
+from __future__ import annotations
+
+import asyncio
+import time
+from datetime import datetime, timedelta
+
+import httpx
+
+from . import bots, drivers, engine, grok, tools
+from .config import ROUTINES, settings
+from .engine import TERMINAL
+from .events import log_event
+from .out import WF_TYPE_LABELS, client_name
+from .store import store
+from .util import now_iso
+
+LOOP: asyncio.AbstractEventLoop | None = None
+_locks: dict[str, asyncio.Lock] = {}
+_rerun: set[str] = set()
+MAX_TURNS = 40
+
+
+def bind(loop: asyncio.AbstractEventLoop) -> None:
+    global LOOP
+    LOOP = loop
+
+
+def _spawn(coro) -> None:
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    if running is not None:
+        running.create_task(coro)
+    elif LOOP is not None:
+        asyncio.run_coroutine_threadsafe(coro, LOOP)
+    else:  # no loop (unit tests calling sync code) - run to completion
+        asyncio.run(coro)
+
+
+def _log_webhook(*, direction: str, event: str, target: str, status: int | None, ok: bool, started: float,
+                 workflow_id: str | None, detail: str, driver: str, routine: str | None = None) -> None:
+    store.insert("webhook_log", {
+        "ts": now_iso(), "direction": direction, "event": event, "target": target, "status_code": status, "ok": ok,
+        "latency_ms": int((time.perf_counter() - started) * 1000), "workflow_id": workflow_id, "detail": detail[:300],
+        "driver": driver, "routine": routine,
+    })
+
+
+def payload_for(wf: dict, event: str) -> dict:
+    base = settings.external_base_url()
+    bot = engine.acting_bot(wf)
+    label = WF_TYPE_LABELS.get(wf["type"], wf["type"])
+    return {
+        "event": event, "routine": wf["type"], "workflow_id": wf["id"], "workflow_type": wf["type"],
+        "client_id": wf["client_id"], "client_name": client_name(wf["client_id"]), "stage": wf.get("stage"), "bot": bot,
+        "title": wf.get("title"), "brief_url": f"{base}/api/bot/workflows/{wf['id']}/brief",
+        "tools_url": f"{base}/api/bot/tools", "mcp_url": f"{base}/mcp",
+        "message": (f"Arbor Ledger workflow {wf['id']} ({label}) for {client_name(wf['client_id'])} needs a bot turn at stage "
+                    f"'{wf.get('stage')}' (bot: {bot}). GET brief_url with 'Authorization: Bearer <ARBOR_BOT_TOKEN>', act with the "
+                    "listed tools (POST tools_url/<tool> with {workflow_id, bot, args}), and repeat until the brief says wait or done."),
+        "sent_at": now_iso(),
+    }
+
+
+def dispatch(workflow_id: str, event: str = "workflow.resume") -> None:
+    """Fire the webhook that gives the bots their next turn (non-blocking)."""
+    _spawn(_deliver(workflow_id, event))
+
+
+async def _deliver(workflow_id: str, event: str) -> None:
+    wf = store.get("workflows", workflow_id)
+    if not wf or wf.get("status") in TERMINAL:
+        return
+    routine = wf["type"]
+    driver = settings.effective_driver(routine)
+    payload = payload_for(wf, event)
+    if driver == "native":
+        if await _post_native(wf, routine, payload):
+            timeout = int(settings.native_timeout_seconds)
+            expires = datetime.now().astimezone() + timedelta(seconds=timeout)
+            engine.touch(workflow_id, driver="native", lease_owner="native",
+                         lease_expires_at=expires.isoformat(timespec="seconds"))
+            _spawn(_watch_native(workflow_id, timeout))
+            return
+        log_event(workflow_id=workflow_id, client_id=wf["client_id"], kind="webhook",
+                  title="Grok Bot routine webhook failed - the in-app runner took over",
+                  detail="See the webhook log for the status code.")
+    await _post_local(wf, routine, payload)
+
+
+async def _post_native(wf: dict, routine: str, payload: dict) -> bool:
+    conf = settings.routine(routine)
+    started = time.perf_counter()
+    host = settings.host_of(conf["url"]) or conf["url"]
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            res = await client.post(conf["url"], json=payload,
+                                    headers={"Authorization": f"Bearer {conf['secret']}", "Content-Type": "application/json"})
+        ok = res.status_code == 200
+        _log_webhook(direction="outbound", event=payload["event"], target=f"Grok Bot routine ({host})", status=res.status_code,
+                     ok=ok, started=started, workflow_id=wf["id"], driver="native", routine=routine,
+                     detail="Run started (200 = accepted, not finished)" if ok else f"No run started: {res.text[:200]}")
+        return ok
+    except Exception as exc:
+        _log_webhook(direction="outbound", event=payload["event"], target=f"Grok Bot routine ({host})", status=None, ok=False,
+                     started=started, workflow_id=wf["id"], driver="native", routine=routine, detail=f"{type(exc).__name__}: {exc}")
+        return False
+
+
+async def _post_local(wf: dict, routine: str, payload: dict) -> None:
+    """Trigger the in-app routine endpoint over HTTP (same shape as the Grok Bot webhook)."""
+    mode = "api" if (grok.grok_configured() and str(settings.bot_driver).lower() != "sim") else "sim"
+    url = f"{settings.local_base_url()}/api/routines/{routine}/webhook"
+    started = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=6) as client:
+            res = await client.post(url, json=payload, headers={"Authorization": f"Bearer {settings.local_routine_key}"})
+        ok = res.status_code == 200
+        _log_webhook(direction="outbound", event=payload["event"], target=f"In-app routine runner (/api/routines/{routine}/webhook)",
+                     status=res.status_code, ok=ok, started=started, workflow_id=wf["id"], driver=mode, routine=routine,
+                     detail="Run started" if ok else res.text[:200])
+        if ok:
+            return
+    except Exception as exc:
+        _log_webhook(direction="outbound", event=payload["event"], target=f"In-app routine runner (/api/routines/{routine}/webhook)",
+                     status=None, ok=True, started=started, workflow_id=wf["id"], driver=mode, routine=routine,
+                     detail=f"Loopback unavailable ({type(exc).__name__}); ran in-process")
+    _spawn(run_workflow(wf["id"]))
+
+
+async def _watch_native(workflow_id: str, timeout: int) -> None:
+    """If Grok Bot stops acting on a workflow it holds, release the lease and let the in-app runner continue."""
+    while True:
+        await asyncio.sleep(max(5, timeout))
+        wf = store.get("workflows", workflow_id)
+        if not wf or wf.get("status") != "running" or wf.get("lease_owner") != "native":
+            return
+        try:
+            if wf.get("lease_expires_at") and datetime.now().astimezone() < datetime.fromisoformat(wf["lease_expires_at"]):
+                continue
+        except Exception:
+            pass
+        engine.touch(workflow_id, lease_owner=None, lease_expires_at=None)
+        log_event(workflow_id=workflow_id, client_id=wf["client_id"], actor_type="bot", actor="chief_of_staff", kind="webhook",
+                  title=f"Grok Bot did not act within {timeout}s - the in-app Grok runner took over",
+                  detail="Lease expired; the task was re-queued so work does not stall.")
+        await run_workflow(workflow_id)
+        return
+
+
+# ───────────────────────── the in-app routine runner ─────────────────────────
+async def run_workflow(workflow_id: str) -> None:
+    """Give bots turns until a human gate, a block, a pause, completion - or failure after retries."""
+    lock = _locks.setdefault(workflow_id, asyncio.Lock())
+    if lock.locked():
+        _rerun.add(workflow_id)
+        return
+    async with lock:
+        failures = 0
+        for _ in range(MAX_TURNS):
+            _rerun.discard(workflow_id)
+            wf = store.get("workflows", workflow_id)
+            if not wf or wf.get("status") != "running":
+                break
+            bot = engine.acting_bot(wf)
+            if not bot:
+                break
+            if bots.is_paused(bot):
+                ctx = engine.context(wf)
+                ctx["paused_bot"] = bot
+                engine.touch(workflow_id, status="paused", context=ctx)
+                stage = wf.get("stage")
+                if stage in engine.step_keys(wf):
+                    engine.set_step(workflow_id, stage, "blocked", waiting_on="employee",
+                                    summary=f"{bots.bot_name(bot)} is paused")
+                log_event(workflow_id=workflow_id, client_id=wf["client_id"], kind="guardrail", verdict="D",
+                          title=f"Paused: {bots.bot_name(bot)} may not start new work", detail="Emergency pause is on.")
+                break
+            brief = tools.brief(workflow_id)
+            if brief["status"] != "act":
+                break
+            before = (engine.rev(wf), wf.get("stage"), wf.get("status"))
+            use_api = grok.grok_configured() and str(settings.bot_driver).lower() != "sim"
+            mode = "api" if use_api else "sim"
+            if wf.get("driver") != mode:
+                engine.touch(workflow_id, driver=mode)
+            engine.set_task(workflow_id, wf.get("stage"), "running")
+            try:
+                if use_api:
+                    try:
+                        await drivers.api_step(wf, brief)
+                    except Exception as exc:  # GrokUnavailable or anything else: never stall the workflow
+                        log_event(workflow_id=workflow_id, client_id=wf["client_id"], kind="system",
+                                  title="Grok API step failed - deterministic fallback for this step",
+                                  detail=f"{type(exc).__name__}: {exc}"[:300])
+                    now = store.get("workflows", workflow_id)
+                    if now and (engine.rev(now), now.get("stage"), now.get("status")) == before:
+                        engine.touch(workflow_id, driver="sim")
+                        await drivers.sim_step(now, tools.brief(workflow_id))
+                else:
+                    await drivers.sim_step(wf, brief)
+            except Exception as exc:  # never let one bad step kill the runner
+                import traceback
+
+                traceback.print_exc()
+                log_event(workflow_id=workflow_id, client_id=wf["client_id"], kind="system",
+                          title="A bot step raised an error", detail=f"{type(exc).__name__}: {exc}"[:300])
+            after_wf = store.get("workflows", workflow_id)
+            if not after_wf:
+                break
+            after = (engine.rev(after_wf), after_wf.get("stage"), after_wf.get("status"))
+            if after == before:
+                failures += 1
+                engine.set_task(workflow_id, wf.get("stage"), "running", attempt=True)
+                if failures >= 2:
+                    log_event(workflow_id=workflow_id, client_id=wf["client_id"], actor_type="bot", actor="chief_of_staff",
+                              kind="guardrail", verdict="D", title="Step failed twice - escalated to a human",
+                              detail=f"{bots.bot_name(bot)} could not complete stage '{wf.get('stage')}'.")
+                    engine.finish(workflow_id, "failed",
+                                  f"{bots.bot_name(bot)} could not complete stage '{wf.get('stage')}' after two attempts. Retry or cancel.")
+                    break
+            else:
+                failures = 0
+    if workflow_id in _rerun:
+        _rerun.discard(workflow_id)
+        _spawn(run_workflow(workflow_id))
+
+
+def resume_paused() -> int:
+    """After an employee lifts a pause: put paused workflows back in flight."""
+    count = 0
+    for wf in store.find("workflows", status="paused"):
+        bot = engine.acting_bot({**wf, "status": "running"})
+        if bot and bots.is_paused(bot):
+            continue
+        engine.resume(wf["id"])
+        dispatch(wf["id"], "workflow.resumed")
+        count += 1
+    return count
+
+
+async def test_webhook(routine: str) -> dict:
+    """Firm admin -> 'Send test webhook': ping the configured Grok Bot routine, or the in-app runner."""
+    if routine not in ROUTINES:
+        return {"ok": False, "detail": f"Unknown routine '{routine}'.", "status_code": None, "latency_ms": None}
+    conf = settings.routine(routine)
+    started = time.perf_counter()
+    payload = {"event": "ping", "routine": routine, "message": "Arbor Ledger connectivity test - reply OK, take no action.",
+               "sent_at": now_iso(), "tools_url": f"{settings.external_base_url()}/api/bot/tools",
+               "mcp_url": f"{settings.external_base_url()}/mcp"}
+    if conf["url"]:
+        target, headers, driver = conf["url"], {"Authorization": f"Bearer {conf['secret']}"}, "native"
+        label = f"Grok Bot routine ({settings.host_of(conf['url'])})"
+    else:
+        target = f"{settings.local_base_url()}/api/routines/{routine}/webhook"
+        headers, driver = {"Authorization": f"Bearer {settings.local_routine_key}"}, "local"
+        label = "In-app routine runner (no Grok Bot routine URL saved yet)"
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            res = await client.post(target, json=payload, headers=headers)
+        ok = res.status_code == 200
+        detail = (f"{label}: 200 - a run was accepted." if ok else f"{label}: HTTP {res.status_code} - no run started. {res.text[:160]}")
+        status = res.status_code
+    except Exception as exc:
+        ok, status, detail = False, None, f"{label}: {type(exc).__name__}: {exc}"
+    _log_webhook(direction="outbound", event="ping", target=label, status=status, ok=ok, started=started, workflow_id=None,
+                 detail=detail, driver=driver, routine=routine)
+    return {"ok": ok, "detail": detail, "status_code": status, "latency_ms": int((time.perf_counter() - started) * 1000)}

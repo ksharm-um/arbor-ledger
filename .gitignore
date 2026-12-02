@@ -1,0 +1,27 @@
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime data: the Excel workbook, the document vault and runtime settings (may contain API keys)
+backend/data/
+backend/.env
+.env
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+*.tsbuildinfo
+next-env.d.ts
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# File-sync conflict copies (iCloud / Dropbox), e.g. "page 2.tsx": never commit them
+* [0-9]
+* [0-9].*

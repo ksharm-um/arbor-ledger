@@ -1,0 +1,136 @@
+"use client";
+
+import { useState } from "react";
+import { ListChecks } from "lucide-react";
+import { LinkButton, PageHeader } from "@/components/ui";
+import { RevealGroup } from "@/components/fx";
+import { AskGrokButton } from "@/components/shell";
+import { DocumentDrawer } from "@/components/client/documents/DocumentDrawer";
+import { DocumentsTable } from "@/components/client/documents/DocumentsTable";
+import { isBeingRead } from "@/components/client/documents/helpers";
+import { PipelineLegend } from "@/components/client/documents/PipelineLegend";
+import { SampleInvoices } from "@/components/client/documents/SampleInvoices";
+import { UploadArea } from "@/components/client/documents/UploadArea";
+import { useHash } from "@/components/client/documents/useHash";
+import { clientApi } from "@/lib/api";
+import { useAction, useApi } from "@/lib/hooks";
+import type { Doc, SampleDoc, UploadResult } from "@/lib/types";
+
+export default function DocumentsPage() {
+  const docs = useApi(() => clientApi.documents(), { topics: ["documents", "workflows"] });
+  const samples = useApi(() => clientApi.samples(), { topics: [], pollMs: 0 });
+  const upload = useAction();
+  const sample = useAction();
+
+  const hash = useHash();
+  const [openId, setOpenId] = useState<string | null>(null);
+  /** the document that opened the drawer, shown until its full detail has loaded */
+  const [seed, setSeed] = useState<Doc | null>(null);
+  /** the hash value that has already opened a document (or was dismissed by a manual choice) */
+  const [appliedHash, setAppliedHash] = useState("");
+  /** the last file sent through the drop area: the area shows it being read until the fields are out */
+  const [droppedId, setDroppedId] = useState<string | null>(null);
+
+  // Deep link: /client/documents#<document id or workflow id> opens that document.
+  if (docs.data && hash !== appliedHash) {
+    if (!hash) {
+      setAppliedHash(hash);
+    } else {
+      const match = docs.data.find((doc) => doc.id === hash || doc.workflow_id === hash);
+      if (match) {
+        setAppliedHash(hash);
+        setSeed(match);
+        setOpenId(match.id);
+      }
+      // not in the list yet: keep waiting, a refresh may bring it in
+    }
+  }
+
+  const openDoc = (doc: Doc) => {
+    setAppliedHash(hash);
+    setSeed(doc);
+    setOpenId(doc.id);
+  };
+
+  const onUploaded = (result: UploadResult) => {
+    if (!result || !result.document) {
+      void docs.refresh();
+      return;
+    }
+    // show the new row immediately, then let the live feed take over
+    if (docs.data) docs.setData([result.document, ...docs.data.filter((doc) => doc.id !== result.document.id)]);
+    openDoc(result.document);
+    void docs.refresh();
+  };
+
+  const sendFile = (file: File) => {
+    void upload.run(() => clientApi.uploadDocument(file), {
+      success: "Sent to Document Intelligence",
+      error: "Upload failed",
+      onSuccess: (result) => {
+        onUploaded(result);
+        if (result?.document) setDroppedId(result.document.id);
+      },
+    });
+  };
+
+  const sendSample = (item: SampleDoc) => {
+    void sample.run(() => clientApi.uploadSample(item.id), {
+      key: item.id,
+      success: "Sent to Document Intelligence",
+      error: "Could not send the sample",
+      onSuccess: onUploaded,
+    });
+  };
+
+  const anyUpload = upload.busy || sample.busy;
+  const liveSeed = (openId ? docs.data?.find((doc) => doc.id === openId) : null) ?? seed;
+  const dropped = droppedId ? docs.data?.find((doc) => doc.id === droppedId) : undefined;
+  const reading = dropped && isBeingRead(dropped) ? { name: dropped.filename } : null;
+
+  return (
+    <>
+      <PageHeader
+        title="Documents"
+        subtitle="Send us invoices, receipts and statements, then watch each one get read, booked and checked. Open any document to see exactly what was done with it."
+        actions={
+          <>
+            <LinkButton href="/client/todo" variant="secondary" icon={<ListChecks />}>
+              To-do
+            </LinkButton>
+            <AskGrokButton prefill="What is the status of the last document I sent?">Ask Grok</AskGrokButton>
+          </>
+        }
+      />
+
+      <RevealGroup className="space-y-10 sm:space-y-12">
+        <UploadArea onFile={sendFile} uploading={upload.busy} disabled={sample.busy} reading={reading} />
+
+        <PipelineLegend />
+
+        <SampleInvoices
+          samples={samples.data}
+          loading={samples.loading}
+          error={samples.error}
+          onRetry={() => void samples.refresh()}
+          docs={docs.data ?? []}
+          sendingId={sample.busyKey}
+          disabled={anyUpload}
+          onSend={sendSample}
+          onView={openDoc}
+        />
+
+        <DocumentsTable
+          docs={docs.data}
+          loading={docs.loading}
+          error={docs.error}
+          onRetry={() => void docs.refresh()}
+          selectedId={openId}
+          onOpen={openDoc}
+        />
+      </RevealGroup>
+
+      <DocumentDrawer docId={openId} seed={liveSeed} onClose={() => setOpenId(null)} />
+    </>
+  );
+}

@@ -1,0 +1,69 @@
+/*
+ * Styles required by vendored components: React Bits (reactbits.dev).
+ * Imported by app/globals.css. Keyframes and classes here must be uniquely prefixed.
+ */
+
+/* ── rb-backgrounds-1 ── */
+/*
+ * Static fallbacks for the WebGL2 backgrounds: Topography, Dither, Threads, LineWaves, Scanner, Radar, GradientASCII.
+ * A component sets data-rbbg-fallback on its container when it cannot get a WebGL2 context or its shaders fail to
+ * link. The canvas is then hidden and a token-coloured CSS pattern takes its place, so the band is never a hole.
+ */
+.rbbg[data-rbbg-fallback] > canvas {
+  display: none;
+}
+.rbbg[data-rbbg-fallback]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* Topography: tree rings rising from the bottom edge */
+.rbbg[data-rbbg-fallback][data-rbbg-kind="contours"]::before {
+  /* true circles with a soft 1.5px edge: stretched ellipses with hard 1px stops alias into dashes */
+  background-image: repeating-radial-gradient(
+    circle at 50% 135%,
+    transparent 0 25px,
+    var(--line-2) 26px 27px,
+    transparent 28px
+  );
+  -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 92%);
+  mask-image: linear-gradient(to top, #000 10%, transparent 92%);
+}
+/* Dither: ordered dot screen */
+.rbbg[data-rbbg-fallback][data-rbbg-kind="dither"]::before {
+  background-image: radial-gradient(var(--line-2) 1px, transparent 1.4px);
+  background-size: 6px 6px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 95% at 50% 50%, #000 15%, transparent 88%);
+  mask-image: radial-gradient(ellipse 85% 95% at 50% 50%, #000 15%, transparent 88%);
+}
+/* Threads, LineWaves: fine slanted hairlines */
+.rbbg[data-rbbg-fallback][data-rbbg-kind="threads"]::before {
+  background-image: repeating-linear-gradient(-14deg, transparent 0 9px, var(--line-2) 9px 10px);
+  -webkit-mask-image: linear-gradient(100deg, transparent 4%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(100deg, transparent 4%, #000 62%, transparent 100%);
+}
+/* Scanner: ruled lines with one lit band */
+.rbbg[data-rbbg-fallback][data-rbbg-kind="scan"]::before {
+  background-image:
+    linear-gradient(to bottom, transparent 28%, var(--accent-soft) 47%, var(--accent-line) 49.6%, transparent 50%),
+    repeating-linear-gradient(to bottom, transparent 0 11px, var(--line-2) 11px 12px);
+}
+/* Radar: range rings with a resting sweep wedge */
+.rbbg[data-rbbg-fallback][data-rbbg-kind="scope"]::before {
+  background-image:
+    conic-gradient(from 20deg at 50% 50%, transparent 0 78%, var(--accent-muted) 100%),
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 31px, var(--line-2) 31px 32px);
+  -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 0 86%, transparent 88%);
+  mask-image: radial-gradient(circle closest-side at 50% 50%, #000 0 86%, transparent 88%);
+}
+/* GradientASCII: character grid under a low glow */
+.rbbg[data-rbbg-fallback][data-rbbg-kind="ascii"]::before {
+  background-image:
+    radial-gradient(ellipse 75% 65% at 50% 112%, var(--accent-muted), transparent 70%),
+    radial-gradient(var(--line-2) 1px, transparent 1.4px);
+  background-size:
+    auto,
+    11px 18px;
+}
+/* ── end rb-backgrounds-1 ── */
