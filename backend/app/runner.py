@@ -147,7 +147,7 @@ async def _deliver(workflow_id: str, event: str) -> None:
             payload.update(delivery_id=delivery_id, connection_profile="vercel")
             payload["message"] = (
                 "This is the Vercel deployment. Select its configured Mac profile by running "
-                "`source ~/.arbor/env vercel` before checking the brief and tools URLs. "
+                "`source ~/.arbor/vercel.env` before checking the brief and tools URLs. "
                 "Both URLs must match the profile's HTTPS origin exactly. " + payload["message"])
             invocation.native_deliveries.append(payload)
             return

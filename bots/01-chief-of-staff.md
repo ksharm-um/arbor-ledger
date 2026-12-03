@@ -18,7 +18,7 @@ Run Arbor Ledger's workflows (client accounting services for small businesses) o
 
 ## Inputs
 - Webhook body (native only): `{event, routine, workflow_id, workflow_type, client_id, client_name, stage, bot, title, brief_url, tools_url, mcp_url, message, sent_at}`.
-- The brief: `{status: "act"|"wait"|"done", stage, bot, goal, context, tools, waiting_on, next_stage, next_bot}`. Native: `GET {brief_url}` with header `Authorization: Bearer <ARBOR_BOT_TOKEN>`, both read from `~/.arbor/env` on the Mac. Grok API orchestration: the control plane puts the same brief in the conversation.
+- The brief: `{status: "act"|"wait"|"done", stage, bot, goal, context, tools, waiting_on, next_stage, next_bot}`. Native runs on Vercel use `https://arbor-ledger.vercel.app`. When both supplied URLs have that exact origin, load `~/.arbor/vercel.env` on the Mac. Use the full supplied brief and tools URLs, including the workspace path. Send the saved bearer token only to that origin. For an explicitly local run with two loopback URLs, load `~/.arbor/localhost.env`. Refuse any other origin and keep tokens out of chat. Grok API orchestration: the control plane puts the same brief in the conversation.
 - Tools. Native: `POST {tools_url}/{tool_name}` with body `{"workflow_id": "<id>", "bot": "<the brief's bot>", "args": {...}}` and the same bearer token (or the same tool over MCP at `mcp_url`). Grok API: function calls with the same names. Argument names come from the tool schemas in the brief's `tools` list; never invent an argument.
 
 ## Procedure

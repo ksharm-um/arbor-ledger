@@ -31,7 +31,7 @@ On every run do exactly this, without asking me anything:
 1. Parse the body. If routine is not "ap_invoice", or workflow_id, brief_url or tools_url
    is missing, post "ignored: <reason>" and stop.
 2. Choose the saved connection on the Mac. When both URLs have the exact origin
-   https://arbor-ledger.vercel.app, run `source ~/.arbor/env vercel` in bash or zsh.
+   https://arbor-ledger.vercel.app, run `source ~/.arbor/vercel.env` in bash or zsh.
    For localhost, run `source ~/.arbor/env localhost`. Compare both URL origins with the selected
    ARBOR_BASE_URL before using ARBOR_BOT_TOKEN. For any mismatch, stop. Keep the token private.
 3. GET brief_url with header "Authorization: Bearer <ARBOR_BOT_TOKEN>". The response is
