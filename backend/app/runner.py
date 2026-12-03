@@ -16,6 +16,7 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 import httpx
@@ -34,26 +35,33 @@ _rerun: set[str] = set()
 MAX_TURNS = 40
 
 # A function invocation must finish its webhook work before its response can be committed.
-_invocation: ContextVar[tuple | None] = ContextVar("arbor_invocation", default=None)
+@dataclass
+class Invocation:
+    transport: httpx.ASGITransport
+    pending: list = field(default_factory=list)
+    native_deliveries: list[dict] = field(default_factory=list)
+
+
+_invocation: ContextVar[Invocation | None] = ContextVar("arbor_invocation", default=None)
 
 
 @asynccontextmanager
 async def finish_in_request(app):
-    pending = []
-    token = _invocation.set((pending, httpx.ASGITransport(app=app)))
+    invocation = Invocation(httpx.ASGITransport(app=app))
+    token = _invocation.set(invocation)
     try:
-        yield
-        while pending:
-            await pending.pop(0)
+        yield invocation
+        while invocation.pending:
+            await invocation.pending.pop(0)
     finally:
         _invocation.reset(token)
-        for coro in pending:
+        for coro in invocation.pending:
             coro.close()
 
 
 def _local_client(timeout: float) -> httpx.AsyncClient:
     invocation = _invocation.get()
-    return httpx.AsyncClient(timeout=timeout, transport=invocation[1] if invocation else None)
+    return httpx.AsyncClient(timeout=timeout, transport=invocation.transport if invocation else None)
 
 
 def start_workflow(workflow_id: str) -> None:
@@ -68,7 +76,7 @@ def bind(loop: asyncio.AbstractEventLoop) -> None:
 def _spawn(coro) -> None:
     invocation = _invocation.get()
     if invocation is not None:
-        invocation[0].append(coro)
+        invocation.pending.append(coro)
         return
     try:
         running = asyncio.get_running_loop()
@@ -123,6 +131,25 @@ async def _deliver(workflow_id: str, event: str) -> None:
     routine = wf["type"]
     driver = settings.effective_driver(routine)
     payload = payload_for(wf, event)
+    invocation = _invocation.get()
+    if invocation is not None:
+        pinned = engine.context(wf).get("demo_driver")
+        if pinned in ("sim", "native"):
+            driver = pinned
+        else:
+            engine.set_context(workflow_id, demo_driver=driver)
+        if driver == "native":
+            delivery_id = secrets.token_hex(12)
+            expires = datetime.now().astimezone() + timedelta(seconds=int(settings.native_timeout_seconds))
+            engine.touch(workflow_id, driver="native", lease_owner="native", lease_expires_at=expires.isoformat())
+            engine.set_context(workflow_id, hosted_delivery=delivery_id)
+            payload.update(delivery_id=delivery_id, connection_profile="vercel")
+            payload["message"] = (
+                "This is the Vercel deployment. Select its configured Mac profile by running "
+                "`source ~/.arbor/env vercel` before checking the brief and tools URLs. "
+                "Both URLs must match the profile's HTTPS origin exactly. " + payload["message"])
+            invocation.native_deliveries.append(payload)
+            return
     if driver == "native":
         if await _post_native(wf, routine, payload):
             timeout = int(settings.native_timeout_seconds)
@@ -144,23 +171,48 @@ def in_app_runner_name() -> str:
     return "the Grok API runner" if (grok.grok_configured() and str(settings.bot_driver).lower() != "sim") else "the simulation"
 
 
-async def _post_native(wf: dict, routine: str, payload: dict) -> bool:
+async def send_native(routine: str, payload: dict) -> dict:
+    """Send once. Persist the returned receipt separately so a storage retry never resends a webhook."""
     conf = settings.routine(routine)
     started = time.perf_counter()
-    host = settings.host_of(conf["url"]) or conf["url"]
+    status = None
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             res = await client.post(conf["url"], json=payload,
-                                    headers={"Authorization": f"Bearer {conf['secret']}", "Content-Type": "application/json"})
-        ok = res.status_code == 200
-        _log_webhook(direction="outbound", event=payload["event"], target=f"Grok Bot routine ({host})", status=res.status_code,
-                     ok=ok, started=started, workflow_id=wf["id"], driver="native", routine=routine,
-                     detail="Run started (200 = accepted, not finished)" if ok else f"No run started: {res.text[:200]}")
-        return ok
-    except Exception as exc:
-        _log_webhook(direction="outbound", event=payload["event"], target=f"Grok Bot routine ({host})", status=None, ok=False,
-                     started=started, workflow_id=wf["id"], driver="native", routine=routine, detail=f"{type(exc).__name__}: {exc}")
-        return False
+                                    headers={"Authorization": f"Bearer {conf['secret']}"})
+        status = res.status_code
+        detail = "Grok Bot accepted the run." if status == 200 else f"Grok Bot returned HTTP {status}."
+    except httpx.HTTPError as exc:
+        detail = f"Grok Bot delivery failed ({type(exc).__name__})."
+    return {"ts": now_iso(), "direction": "outbound", "event": payload["event"],
+            "target": f"Grok Bot routine ({settings.host_of(conf['url'])})", "status_code": status,
+            "ok": status == 200, "latency_ms": int((time.perf_counter() - started) * 1000),
+            "workflow_id": payload["workflow_id"], "detail": detail, "driver": "native", "routine": routine}
+
+
+async def _post_native(wf: dict, routine: str, payload: dict) -> bool:
+    receipt = await send_native(routine, payload)
+    store.insert("webhook_log", receipt)
+    return receipt["ok"]
+
+
+def record_hosted_delivery(payload: dict, receipt: dict) -> None:
+    store.insert("webhook_log", receipt)
+    wf = store.get("workflows", payload["workflow_id"])
+    if (not receipt["ok"] and wf and wf["status"] == "running"
+            and engine.context(wf).get("hosted_delivery") == payload["delivery_id"]):
+        engine.block(wf["id"], f"{receipt['detail']} Retry from Workflows.")
+
+
+def expire_hosted_leases() -> None:
+    """A portal refresh can recover a stopped routine on any function instance."""
+    now = datetime.now().astimezone()
+    for wf in store.find("workflows", status="running"):
+        if wf.get("lease_owner") != "native" or not engine.context(wf).get("hosted_delivery"):
+            continue
+        expires = wf.get("lease_expires_at")
+        if expires and datetime.fromisoformat(expires) <= now:
+            engine.block(wf["id"], "The Grok Bot routine stopped responding. Retry from Workflows.")
 
 
 async def _post_local(wf: dict, routine: str, payload: dict) -> None:
@@ -351,10 +403,10 @@ async def test_webhook(routine: str) -> dict:
         async with (_local_client(20) if not conf["url"] else httpx.AsyncClient(timeout=20)) as client:
             res = await client.post(target, json=payload, headers=headers)
         ok = res.status_code == 200
-        detail = (f"{label}: 200 - a run was accepted." if ok else f"{label}: HTTP {res.status_code} - no run started. {res.text[:160]}")
+        detail = (f"{label}: 200 - a run was accepted." if ok else f"{label}: HTTP {res.status_code} - no run started.")
         status = res.status_code
     except Exception as exc:
-        ok, status, detail = False, None, f"{label}: {type(exc).__name__}: {exc}"
+        ok, status, detail = False, None, f"{label}: {type(exc).__name__}"
     _log_webhook(direction="outbound", event="ping", target=label, status=status, ok=ok, started=started, workflow_id=None,
                  detail=detail, driver=driver, routine=routine)
     return {"ok": ok, "detail": detail, "status_code": status, "latency_ms": int((time.perf_counter() - started) * 1000)}

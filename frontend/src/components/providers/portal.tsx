@@ -334,7 +334,7 @@ interface PortalContextValue {
   user: User;
   client: Client | null;
   meta: Meta;
-  refreshMeta: () => void;
+  refreshMeta: () => Promise<void>;
   /** re-reads the signed-in user / client from the API (e.g. after onboarding steps change) */
   refreshSession: () => Promise<void>;
   /** demo persona switch: signs in as another seed user of this portal and refreshes every data view */
@@ -472,7 +472,7 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
 
   // ── meta ──
   const refreshMeta = useCallback(() => {
-    publicApi
+    return publicApi
       .meta()
       .then((meta) => {
         setDemoToday(meta.demo_today);

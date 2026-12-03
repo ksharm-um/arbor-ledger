@@ -10,7 +10,8 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from . import comms, views
 from .auth import assert_client_scope, current_user, make_token
-from .events import TABLE_TOPICS, bus
+from .config import settings
+from .events import TABLE_TOPICS, bus, emit, log_event
 from .out import client_out, user_out
 from .store import store
 
@@ -28,8 +29,32 @@ def health() -> dict:
 
 
 @router.get("/api/meta")
-def meta() -> dict:
-    return views.meta()
+def meta(request: Request) -> dict:
+    return {**views.meta(), "hosted_demo": getattr(request.state, "ledger_revision", None) is not None}
+
+
+def set_demo_mode(mode: str, user: dict) -> dict:
+    if mode not in ("sim", "native"):
+        raise HTTPException(status_code=422, detail="Choose Simulation or Grok Bot routines.")
+    if mode == "native" and not settings.both_routines_ready():
+        raise HTTPException(status_code=403, detail="Open the live demo link to use both Grok Bot routines.")
+    if settings.get("bot_driver") != mode:
+        settings.update(bot_driver=mode)
+        label = "Grok Bot routines" if mode == "native" else "Simulation"
+        log_event(actor_type=user["role"], actor=user["name"], kind="system",
+                  title=f"{user['name']} switched new demo workflows to {label}.")
+        views.reset_briefing()
+        emit(["admin", "bots"])
+    return views.ai_mode()
+
+
+@router.post("/api/demo/mode")
+def change_demo_mode(request: Request, payload: dict = Body(...), user: dict = Depends(current_user)) -> dict:
+    if getattr(request.state, "ledger_revision", None) is None and user.get("role") != "employee":
+        raise HTTPException(status_code=403, detail="The client demo switch is available in the hosted demo.")
+    if set(payload) != {"mode"}:
+        raise HTTPException(status_code=422, detail="Send one workflow mode.")
+    return set_demo_mode(payload["mode"], user)
 
 
 @router.post("/api/auth/demo-login")

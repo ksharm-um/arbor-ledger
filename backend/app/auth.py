@@ -84,6 +84,8 @@ def employee_user(request: Request) -> dict:
 
 def bot_caller(request: Request) -> str:
     """Bot-facing endpoints: the Grok Bot token, or the in-app routine runner key."""
+    if getattr(request.state, "native_callback", False):
+        return "native"
     token = _bearer(request) or ""
     if token and _same(token, str(settings.bot_api_token)):
         return "native"

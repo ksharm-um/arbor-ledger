@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import io
 import logging
 import os
@@ -24,7 +25,7 @@ if os.environ.get("VERCEL_URL"):
     os.environ.setdefault("PUBLIC_BASE_URL", "https://" + os.environ["VERCEL_URL"])
 
 from app import runner, seed_ops, views
-from app.config import DATA_DIR, RUNTIME_SETTINGS_PATH, SAMPLES_DIR, VAULT_DIR, WORKBOOK_PATH, settings
+from app.config import DATA_DIR, RUNTIME_SETTINGS_PATH, SAMPLES_DIR, VAULT_DIR, WORKBOOK_PATH, routine_access, settings
 from app.main import app as accounting_app
 from app.store import store
 
@@ -140,9 +141,19 @@ class WorkbookSession:
             workspace = path.rsplit("/", 1)[-1]
             if not WORKSPACE_ID.fullmatch(workspace):
                 return await JSONResponse({"detail": "Invalid demo link."}, 404)(scope, receive, send)
-            response = RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store"})
+            portal = req.query_params.get("portal")
+            destination = "/" + portal if portal in ("client", "employee") else "/"
+            response = RedirectResponse(destination, status_code=303, headers={"Cache-Control": "no-store"})
             set_workspace(response, workspace)
             return await response(scope, receive, send)
+        live_space = os.environ.get("ARBOR_ROUTINES_WORKSPACE", "")
+        callback_token = os.environ.get("ARBOR_NATIVE_CALLBACK_TOKEN", "")
+        if (WORKSPACE_ID.fullmatch(live_space) and callback_token
+                and (path.startswith("/api/bot/") or path == "/mcp")
+                and hmac.compare_digest(req.headers.get("authorization", "").encode(),
+                                        ("Bearer " + callback_token).encode())):
+            workspace, is_new = live_space, False
+            scope.setdefault("state", {})["native_callback"] = True
         if is_new:
             if path == "/api/auth/demo-login":
                 workspace = secrets.token_hex(16)
@@ -150,8 +161,14 @@ class WorkbookSession:
                 workspace = "initial"
             else:
                 return await JSONResponse({"detail": "Open a portal to start a demo."}, 401)(scope, receive, send)
-        if path == "/api/employee/admin/integrations" and req.method == "POST":
-            return await JSONResponse({"detail": "The hosted demo uses Simulation. Configure live integrations on a private installation."}, 403)(scope, receive, send)
+        permitted = bool(callback_token and live_space and hmac.compare_digest(workspace, live_space))
+        token = routine_access.set(permitted)
+        try:
+            return await self.serve_workspace(workspace, is_new, scope, receive, send)
+        finally:
+            routine_access.reset(token)
+
+    async def serve_workspace(self, workspace, is_new, scope, receive, send):
         messages = []
         async def collect(message):
             messages.append(message)
@@ -166,13 +183,20 @@ class WorkbookSession:
                     self.workspace, self.etag = workspace, etag
                     scope.setdefault("state", {})["ledger_revision"] = etag or "initial"
                     before = self.changes, RUNTIME_SETTINGS_PATH.stat().st_mtime_ns
-                    async with runner.finish_in_request(accounting_app):
+                    if routine_access.get():
+                        runner.expire_hosted_leases()
+                    async with runner.finish_in_request(accounting_app) as invocation:
                         await self.app(scope, receive, collect)
                     after = self.changes, RUNTIME_SETTINGS_PATH.stat().st_mtime_ns
                     if messages[0]["status"] >= 500:
                         self.etag = None
                     elif status == 404 or before != after:
                         self.etag = await snapshots.write(await asyncio.to_thread(archive_workbook), etag)
+                    if messages[0]["status"] < 400:
+                        for payload in invocation.native_deliveries:
+                            # The brief and approvals are now durable and available to the Mac.
+                            receipt = await runner.send_native(payload["routine"], payload)
+                            await self.save_receipt(snapshots, payload, receipt)
             except SnapshotConflict:
                 self.etag = None
                 return await JSONResponse({"detail": "Another update just finished. Refresh and try this action again."}, 409)(scope, receive, send)
@@ -188,6 +212,24 @@ class WorkbookSession:
         messages[0]["headers"] = [(k, v) for k, v in headers if k.lower() != b"cache-control"] + [(b"cache-control", b"private, no-store")]
         for message in messages:
             await send(message)
+
+    async def save_receipt(self, snapshots, payload, receipt):
+        for attempt in range(6):
+            status, data, etag = await snapshots.read(self.etag)
+            if status == 404:
+                raise ValueError("The committed workbook is missing")
+            if status == 200:
+                await asyncio.to_thread(restore_workbook, data)
+            runner.record_hosted_delivery(payload, receipt)
+            try:
+                self.etag = await snapshots.write(await asyncio.to_thread(archive_workbook), etag)
+                return
+            except SnapshotConflict:
+                self.etag = None
+                if attempt == 5:
+                    log.error("Webhook delivered but its audit receipt could not be saved for %s", payload["workflow_id"])
+                    return
+                await asyncio.sleep(0.05 * (attempt + 1))
 
 
 # The local app's background Excel writer belongs to its desktop lifespan. In Vercel the

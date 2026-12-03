@@ -14,12 +14,14 @@ from datetime import datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
+from starlette.requests import Request
 
 from app import (api_employee, bots, config, decisions, documents, drivers, engine, events, runner, seed, seed_ops, tools,
                  util, views)
 from app.config import settings
 from app.out import event_out, task_out
 from app.store import Store, store
+from app import api_public
 
 JORDAN, MAYA = "U-001", "U-002"
 ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
@@ -48,6 +50,60 @@ def fresh(tmp_path, monkeypatch):
 
 def user(user_id: str) -> dict:
     return dict(store.get("users", user_id))
+
+
+def test_hosted_mode_is_shared_but_credentials_stay_server_side(monkeypatch):
+    hosted_request = Request({"type": "http", "state": {"ledger_revision": "v1"}})
+    for name in ("GROKBOT_WEBHOOK_URL_AP", "GROKBOT_WEBHOOK_URL_CLOSE"):
+        monkeypatch.setenv(name, "https://routine.invalid/hook")
+    for name in ("GROKBOT_WEBHOOK_KEY_AP", "GROKBOT_WEBHOOK_KEY_CLOSE"):
+        monkeypatch.setenv(name, "test-key")
+    previous = settings.get("bot_driver")
+    try:
+        result = api_public.change_demo_mode(hosted_request, {"mode": "native"}, user(MAYA))
+        assert result["driver"] == "native" and result["routines_ready"]
+        info = api_employee.integrations(hosted_request, user(JORDAN))
+        assert info["effective_driver"] == "native" and info["bot_token"] == ""
+        with pytest.raises(HTTPException) as refused:
+            api_employee.update_integrations({"public_base_url": "https://other.invalid"}, user(JORDAN), hosted_request)
+        assert refused.value.status_code == 403
+        masked = api_employee.update_integrations({"driver": "sim"}, user(JORDAN), hosted_request)
+        assert masked["effective_driver"] == "sim" and masked["bot_token"] == ""
+        access = config.routine_access.set(False)
+        try:
+            with pytest.raises(HTTPException) as private:
+                api_public.change_demo_mode(hosted_request, {"mode": "native"}, user(MAYA))
+            assert private.value.status_code == 403
+        finally:
+            config.routine_access.reset(access)
+    finally:
+        settings.update(bot_driver=previous)
+
+
+def test_hosted_native_delivery_waits_for_commit_and_keeps_its_mode(monkeypatch):
+    monkeypatch.setenv("GROKBOT_WEBHOOK_URL_AP", "https://routine.invalid/hook")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://arbor-ledger.vercel.app")
+    monkeypatch.setattr(runner, "send_native", lambda *_: pytest.fail("sent before workbook commit"))
+    previous = settings.get("bot_driver")
+    wf = start_bill("S1", go=False)
+
+    async def collect():
+        async with runner.finish_in_request(None) as invocation:
+            await runner._deliver(wf["id"], "document.uploaded")
+        return invocation.native_deliveries
+
+    try:
+        settings.update(bot_driver="native")
+        first, = asyncio.run(collect())
+        settings.update(bot_driver="sim")
+        resumed, = asyncio.run(collect())
+        assert first["brief_url"].startswith("https://arbor-ledger.vercel.app/")
+        assert first["connection_profile"] == "vercel"
+        assert resumed["delivery_id"] != first["delivery_id"]
+        assert not store.find("webhook_log", workflow_id=wf["id"])
+        assert engine.context(engine.get(wf["id"]))["demo_driver"] == "native"
+    finally:
+        settings.update(bot_driver=previous)
 
 
 def run(workflow_id: str) -> dict:

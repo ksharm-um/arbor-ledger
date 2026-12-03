@@ -9,7 +9,7 @@ owner_bot: chief_of_staff
 
 One Grok Bot routine with a Webhook trigger, owned by Arbor Chief of Staff. Arbor Ledger fires it when a client uploads an invoice in the client portal (Documents), and fires it again every time a human decision lets the workflow continue. Each run advances the workflow until the next human gate, then stops.
 
-Every run executes on your Mac, where Arbor Ledger listens on `http://127.0.0.1:8000` and `~/.arbor/env` holds the token. Arbor Chief of Staff does every stage itself, acting as the role the brief names and following that role's file in `~/arbor/bots/`. The six specialist Bots run on their own computers and cannot reach the backend, so the routine never hands them a stage.
+Each run executes in Grok Bot on your Mac. It uses the saved Vercel or localhost connection to read the workbook and call the accounting tools. Arbor Chief of Staff does every stage itself, acting as the role the brief names and following that role's file in `~/arbor/bots/`. The six specialist Bots run on their own computers and cannot reach the backend, so the routine never hands them a stage.
 
 Stages, in order: `upload` (client) > `extract` (document_intelligence) > `classify` (accounting) > `review` (controller) > `authorize` (cash_operations) > `execute` (cash_operations asks; the backend pays) > `sync` (client_relations) > `learn` (learning) > `wrapup` (chief_of_staff).
 
@@ -30,9 +30,10 @@ On every run do exactly this, without asking me anything:
 
 1. Parse the body. If routine is not "ap_invoice", or workflow_id, brief_url or tools_url
    is missing, post "ignored: <reason>" and stop.
-2. Load ARBOR_BASE_URL and ARBOR_BOT_TOKEN from ~/.arbor/env. If brief_url or tools_url
-   does not start with ARBOR_BASE_URL, post "refused: unexpected host" and stop. Never send
-   the token to any other host and never print it.
+2. Choose the saved connection on the Mac. When both URLs have the exact origin
+   https://arbor-ledger.vercel.app, run `source ~/.arbor/env vercel` in bash or zsh.
+   For localhost, run `source ~/.arbor/env`. Compare both URL origins with the selected
+   ARBOR_BASE_URL before using ARBOR_BOT_TOKEN. For any mismatch, stop. Keep the token private.
 3. GET brief_url with header "Authorization: Bearer <ARBOR_BOT_TOKEN>". The response is
    JSON: {status, stage, bot, goal, context, tools, waiting_on, next_stage, next_bot}.
 4. If status is "wait" or "done", go to step 8.

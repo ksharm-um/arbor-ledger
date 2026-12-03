@@ -9,6 +9,7 @@ import json
 import os
 import secrets
 import threading
+from contextvars import ContextVar
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -27,6 +28,9 @@ ROUTINES = {
     "ap_invoice": "Bill to Pay (invoice -> human decision -> payment -> learning)",
     "month_end_close": "Month-end Close (reconcile -> client input -> sign-off -> publish)",
 }
+
+# Hosted workbooks share a process. Only an invited demo workspace can see its native routine configuration.
+routine_access = ContextVar("routine_access", default=True)
 
 
 def _load_dotenv() -> None:
@@ -159,7 +163,13 @@ class Settings:
 
     # ---- derived ----
     def routine(self, key: str) -> dict:
+        if not routine_access.get():
+            return {"key": key, "url": "", "secret": ""}
         return {"key": key, "url": self.get(f"grokbot_{key}_url") or "", "secret": self.get(f"grokbot_{key}_key") or ""}
+
+    def both_routines_ready(self) -> bool:
+        routines = (self.routine(key) for key in ROUTINES)
+        return all(routine["url"] and routine["secret"] for routine in routines)
 
     def native_configured(self, key: str | None = None) -> bool:
         keys = [key] if key else list(ROUTINES)

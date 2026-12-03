@@ -21,10 +21,13 @@ def ai_mode() -> dict:
     label = ai_mode_label(driver)
     degraded = driver == "native" and any(
         (last := last_native_delivery(key)) is not None and not last.get("ok") for key in ROUTINES)
-    if degraded:
+    if degraded and any((wf.get("context") or {}).get("hosted_delivery") for wf in store.all("workflows")):
+        label = "Grok Bot delivery needs attention"
+    elif degraded:
         label = f"Grok Bot unreachable ({'Grok API' if settings.grok_configured() else 'simulation'} running)"
     return {"driver": driver, "label": label, "degraded": degraded, "grok_api": settings.grok_configured(),
-            "native_bot": settings.native_configured(), "model": str(settings.xai_model)}
+            "native_bot": settings.native_configured(), "routines_ready": settings.both_routines_ready(),
+            "model": str(settings.xai_model)}
 
 
 def last_native_delivery(key: str) -> dict | None:

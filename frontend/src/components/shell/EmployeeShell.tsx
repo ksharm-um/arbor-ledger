@@ -3,12 +3,13 @@
 /** Employee portal frame: navigation rail, command bar with the search palette, content area and the Ask Grok panel. */
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { CirclePause, MessagesSquare } from "lucide-react";
+import { ArrowRightLeft, CirclePause, MessagesSquare } from "lucide-react";
 import { useAssistant, usePortal } from "@/components/providers/portal";
 import { employeeApi } from "@/lib/api";
 import { dateFull } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { ActivityEvent } from "@/lib/types";
+import { DemoModeSwitch } from "./DemoModeSwitch";
 import { GlobalSearch } from "./GlobalSearch";
 import { GrokAssistant } from "./GrokAssistant";
 import { Logo } from "./Logo";
@@ -71,11 +72,20 @@ export function EmployeeShell({ children }: { children: ReactNode }) {
         <SidebarNav items={nav} onNavigate={closeMenu} />
 
         <div className="shrink-0 border-t border-line">
+          {meta.hosted_demo && (
+            <div className="px-3 pt-1">
+              <Link href="/client" onClick={closeMenu} className="flex min-h-10 items-center gap-2 rounded-[var(--r-ctl)] px-2 text-xs font-medium text-ink hover:bg-hover">
+                <ArrowRightLeft size={15} aria-hidden="true" />
+                Switch to client
+              </Link>
+              <DemoModeSwitch className="px-2" />
+            </div>
+          )}
           <StatusRows
             className="px-5 py-1"
             rows={[
               { label: "Period", value: <span className="truncate tabular-nums">{meta.period_label}</span> },
-              { label: "AI mode", value: <AiModeChip ai={meta.ai} href="/employee/admin" /> },
+              ...(!meta.hosted_demo ? [{ label: "AI mode", value: <AiModeChip ai={meta.ai} href="/employee/admin" /> }] : []),
               {
                 label: "Date",
                 title: "Demo date: all data is fictional and pinned to this day",

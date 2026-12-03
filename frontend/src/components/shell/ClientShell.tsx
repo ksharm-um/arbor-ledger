@@ -14,6 +14,7 @@ import { clientApi } from "@/lib/api";
 import { cn, dateFull, initials } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { ActivityEvent } from "@/lib/types";
+import { DemoModeSwitch } from "./DemoModeSwitch";
 import { GrokAssistant } from "./GrokAssistant";
 import { Logo } from "./Logo";
 import { CLIENT_DESTINATIONS } from "./nav";
@@ -225,16 +226,22 @@ export function ClientShell({ children }: { children: ReactNode }) {
                           </div>
                         </div>
                       )}
+                      {meta.hosted_demo && (
+                        <div className="px-3.5 pt-2.5">
+                          <p className="ui-label">Settings</p>
+                          <DemoModeSwitch className="px-1" />
+                        </div>
+                      )}
                       <StatusRows
                         className="border-b border-line px-3.5 py-1"
                         rows={[
-                          { label: "Books for", value: <span className="tabular-nums">{meta.period_label}</span> },
+                          { label: meta.hosted_demo ? "Period" : "Books for", value: <span className="tabular-nums">{meta.period_label}</span> },
                           {
                             label: "Date",
                             title: "Demo date: all data is fictional and pinned to this day",
                             value: <span className="tabular-nums">{dateFull(meta.today)}</span>,
                           },
-                          { label: "AI mode", value: <AiModeChip ai={meta.ai} /> },
+                          ...(!meta.hosted_demo ? [{ label: "AI mode", value: <AiModeChip ai={meta.ai} /> }] : []),
                         ]}
                       />
                     </>

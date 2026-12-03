@@ -38,10 +38,12 @@ export interface AiMode {
   label: string;
   grok_api: boolean;
   native_bot: boolean;
+  routines_ready?: boolean;
   model: string;
 }
 
 export interface Meta {
+  hosted_demo?: boolean;
   firm_name: string;
   tagline: string;
   today: string;
@@ -1176,6 +1178,7 @@ export interface RoutineConfig {
 }
 
 export interface IntegrationStatus {
+  hosted_demo?: boolean;
   driver: "auto" | Driver;
   effective_driver: Driver;
   effective_label: string;

@@ -8,6 +8,7 @@
 import type {
   Account,
   ActivityEvent,
+  AiMode,
   ApView,
   Approval,
   ApprovalDetail,
@@ -231,6 +232,7 @@ export function subscribe(portal: Portal, onEvent: (event: LiveEvent) => void): 
 // ───────────────────────────── public ─────────────────────────────
 export const publicApi = {
   meta: () => raw<Meta>(null, "GET", "/api/meta"),
+  setDemoMode: (portal: Portal, mode: "sim" | "native") => call<AiMode>(portal, "POST", "/api/demo/mode", { mode }),
   me: (portal: Portal) => call<Session>(portal, "GET", "/api/auth/me"),
 };
 

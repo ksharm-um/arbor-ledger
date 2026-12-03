@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from . import accounting, bots, comms, decisions, engine, grok, guardrails, learning, runner, tools, views
+from .api_public import set_demo_mode
 from .auth import employee_user
 from .config import ROUTINES, settings
 from .events import emit, log_event
@@ -603,7 +604,7 @@ def search(q: str = "", user: dict = Depends(employee_user)) -> list[dict]:
 def integrations(request: Request, user: dict = Depends(employee_user)) -> dict:
     result = views.integration_status()
     if getattr(request.state, "ledger_revision", None) is not None:
-        result.update(bot_token="", bot_token_preview="")
+        result.update(bot_token="", bot_token_preview="", hosted_demo=True)
     return result
 
 
@@ -617,7 +618,12 @@ def _full_url(url: str, *schemes: str) -> bool:
 
 
 @router.post("/admin/integrations")
-def update_integrations(payload: dict = Body(default={}), user: dict = Depends(employee_user)) -> dict:
+def update_integrations(payload: dict = Body(default={}), user: dict = Depends(employee_user), request: Request = None) -> dict:
+    if request is not None and getattr(request.state, "ledger_revision", None) is not None:
+        if set(payload) != {"driver"}:
+            raise HTTPException(status_code=403, detail="Vercel manages the webhook credentials for this demo.")
+        set_demo_mode(payload["driver"], user)
+        return integrations(request, user)
     changes: dict = {}
     if "driver" in payload:
         if payload["driver"] not in ("auto", "native", "api", "sim"):

@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { Panel } from "@/components/fx";
 import { usePortal } from "@/components/providers/portal";
+import { DemoModeSwitch } from "@/components/shell/DemoModeSwitch";
 import { Disclosure, ErrorState, LoadingBlock, Skeleton } from "@/components/ui";
 import { employeeApi } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -70,6 +71,28 @@ export function IntegrationsTab() {
   if (loading && !data) return <IntegrationsSkeleton />;
   if (error && !data) return <ErrorState error={error} onRetry={() => void refresh()} />;
   if (!data) return null;
+
+  if (data.hosted_demo) {
+    return (
+      <div className="max-w-4xl space-y-3">
+        <Panel>
+          <h2 className="text-sm font-medium text-ink">Demo mode</h2>
+          <DemoModeSwitch className="mt-1 max-w-xs px-1" />
+        </Panel>
+        <Panel>
+          <h2 className="text-sm font-medium text-ink">Grok Bot routines</h2>
+          <dl className="mt-2 divide-y divide-line text-sm">
+            {data.grokbot.routines.map((routine) => (
+              <div key={routine.key} className="flex items-center justify-between gap-4 py-2">
+                <dt>{routine.label}</dt>
+                <dd className="text-ink-2">{routine.webhook_url_set && routine.key_set ? "Connected" : "Live demo link required"}</dd>
+              </div>
+            ))}
+          </dl>
+        </Panel>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl space-y-3">
