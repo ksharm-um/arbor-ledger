@@ -1,5 +1,8 @@
 # Visual audit: employee portal, rest (Workforce, Knowledge, Messages, Firm admin, 404)
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository.
+
 Reviewer: independent design audit against `docs/DESIGN_SYSTEM.md`. No repository file was edited.
 Private backend `audit-employee-rest` on :8053 (clean data, then `s1-learning`, `message`, `s1-authorize`, a slow
 `s2-authorize` run with 2.5 s steps to catch bots mid-work, emergency pause on/off, one bot paused, driver fallback,

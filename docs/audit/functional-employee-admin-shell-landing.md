@@ -1,5 +1,10 @@
 # Functional audit: employee-admin-shell (messages, firm admin, landing, both shells, provider, 404)
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository. Since this audit, for example, the timeout row
+> (EA-16, EA-17) reads "Grok Bot timeout", accepts 5 to 3,600 seconds and saves with "Grok Bot timeout set to {n}
+> seconds", and "How Grok Bot reaches Arbor Ledger" (EA-18) treats an empty Public base URL as the normal local setup.
+
 Auditor: independent QA (did not build this). No repository file was edited.
 Checklist: `tmp/checklists/employee-admin-shell.md`, ids EM-01..10, EA-01..41, LP-01..05, SH-01..14, SH-20..28, SH-30..44, NF-01..07 (101 numbered items).
 Rules read: `docs/DESIGN_SYSTEM.md` section 10 (behaviour frozen, tokens only, plain type, accessible, look at 1440 and 390).

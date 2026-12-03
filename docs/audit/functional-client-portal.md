@@ -1,5 +1,8 @@
 # Client portal - functional audit of every control (CH, CT, CF, CD, CC)
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository.
+
 Auditor: independent QA pass, no repository file edited.
 Date of run: 2026-12-01 (demo "today" in the data is Mon, Nov 30, 2026).
 Scope: `/client`, `/client/todo`, `/client/finances`, `/client/documents`, `/client/connect`.

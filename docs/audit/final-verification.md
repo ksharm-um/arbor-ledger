@@ -1,5 +1,8 @@
 # Final verification: shared S1–S9, shell-kit K1–K4, client-pages C1–C3, employee-pages E1–E8
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository.
+
 Independent re-test, 2026-12-01. I edited nothing in the repository.
 
 - Frontend: the running dev server on :3000. Data: my private backend `finish-verify` on :8095 (driver `sim`, no API key). Every probe I wrote blocks requests to :8000, and the audit and shot tools were given `--api http://127.0.0.1:8095` literally. The backend is stopped and :8095 is free.

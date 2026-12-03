@@ -21,10 +21,11 @@ New to the project? [`SETUP.md`](SETUP.md) is the step-by-step guide: install, r
 
 ## Run it
 
-Requirements: [uv](https://docs.astral.sh/uv/) and Node.js 20+.
+Requirements: [uv](https://docs.astral.sh/uv/) and Node.js 20.9 or newer (22 LTS recommended).
 
 ```bash
-./dev.sh                      # backend on :8000, portals on :3000
+./dev.sh                                  # API on :8000, portals on :3000
+API_PORT=8001 WEB_PORT=3001 ./dev.sh      # other ports
 ```
 
 or in two terminals:
@@ -33,6 +34,9 @@ or in two terminals:
 cd backend && uv sync && uv run uvicorn app.main:app --port 8000
 cd frontend && npm install && npm run dev
 ```
+
+On other ports, start the API with `--port 8001` and the portals with
+`NEXT_PUBLIC_API_URL=http://localhost:8001 npm run dev -- --port 3001`.
 
 Open <http://localhost:3000>. It works with **no keys at all** (the Simulation driver). The first boot writes the
 fictional dataset to `backend/data/arbor_ledger.xlsx` — the Excel workbook is the single source of truth.
@@ -44,43 +48,50 @@ see `backend/.env.example`).
 
 | Driver | What drives the bots | Needs |
 |---|---|---|
-| `native` | **Grok Bot routines.** The app POSTs each routine's webhook; Grok Bot runs the workflow by calling the app's tools over HTTP or MCP. | Routine "POST to" URL + key, a public URL for the backend |
+| `native` | **Grok Bot routines.** The app POSTs each routine's webhook; a Grok Bot run on your Mac works the workflow by calling the app's tools over HTTP (or MCP). | Two routines ("POST to" URL + key) and the bot token in `~/.arbor/env`; a public URL only if a Bot calls from another machine |
 | `api` | **Grok API.** The same seven roles as Grok agents with custom function calling (Responses API), orchestrated in-app. | `XAI_API_KEY` |
 | `sim` | Deterministic stand-in so every button works offline. | nothing |
 
 `auto` (default) picks native → api → sim. All three go through the same tool registry and guardrail gateway, and
-the portals label which one is running. If Grok Bot does not act within the timeout, the in-app runner takes over
-so work never stalls.
+the portals label which one is running. If Grok Bot makes no call within the Grok Bot timeout, the in-app runner
+takes the step, so work never stalls; once Grok Bot has acted, a stop waits for an employee instead.
 
 **Grok API:** paste the key in Integrations → *Test Grok API*.
 
-**Grok Bot routines (native):**
+**Grok Bot routines (native),** step by step in [`bots/GROK_BOT_QUICK_SETUP.md`](bots/GROK_BOT_QUICK_SETUP.md):
 
-1. Expose the backend: `cloudflared tunnel --url http://localhost:8000` and paste the https URL as *Public base URL*.
-2. Create the bots and the two webhook routines from the templates in [`bots/`](bots/README.md)
-   (the same text the Grok API driver uses as system prompts).
-3. Give the bots the tools: attach the MCP server (`<public url>/mcp`) or the tools URL, with the bot token shown in Integrations.
-4. Paste each routine's **POST to** URL and **key** into Integrations → *Send test webhook*.
+1. Leave *Public base URL* empty. Routine runs execute on your Mac and call `http://127.0.0.1:8000` directly; a tunnel
+   is needed only for a Bot on another machine.
+2. Create the seven Bots from the templates in [`bots/`](bots/README.md) (the same text the Grok API driver uses as
+   system prompts). Arbor Chief of Staff owns both routines and does every stage, acting as the role each brief names.
+3. Copy the role files to `~/arbor/bots/`, and have Arbor Chief of Staff save the bot token from Integrations with
+   `ARBOR_BASE_URL=http://127.0.0.1:8000` in `~/.arbor/env`.
+4. Create the two webhook routines, paste each routine's **POST to** URL and **key** into Integrations →
+   *Send test webhook*, and set the *Grok Bot timeout* to 120 seconds.
 
 ## Demo script (about 3 minutes)
 
 Open the client portal and the employee portal side by side.
 
 **Workflow 1 — Bill to Pay**
-1. Client → *Documents* → send sample **S1** (espresso machine, $8,450).
+1. Client → *Documents* → send the sample **Espresso machine invoice** ($8,450, sample S1).
 2. Employee → *Workflows*: the Controller bot flagged it (expensed above the $2,500 capitalization threshold).
    Open the decision package → **Correct** → `1500 Equipment`.
 3. Client → *To-do* → **Authorize payment**. The backend posts the entries and simulates the payment; both dashboards update.
 4. Employee: the Learning bot proposes a scoped rule with its test results → **Approve and publish**.
-5. Client → send sample **S4** (same vendor, $3,200): the rule is reused — it goes straight to the client's authorization.
-6. Optional: sample **S3** has changed bank details and a hidden instruction for the AI. It is blocked (class D) until
-   a person verifies by phone, and the injected instruction is flagged and ignored.
+5. Client → send the sample **Coffee grinder invoice** (same vendor, $3,200, sample S4): the rule is reused — it goes
+   straight to the client's authorization.
+6. Optional: the sample **Packaging invoice with new bank details** ($1,136.50, sample S3) asks to pay a new bank account
+   and hides an instruction for the AI. It is blocked (class D) until a person verifies the account by phone, and the
+   hidden instruction is flagged and ignored.
 
 **Workflow 2 — Month-end Close**
 1. Employee → *Command Center* → **Start month-end close** for Kerrytown Coffee Roasters.
 2. The bots reconcile the bank feed, auto-categorize what approved rules cover, and ask the client about one unknown
    $1,840 payment. Client → *To-do* → pick an answer.
-3. Employee → the sign-off package: reconciliation, checklist, variances, adjusting entries → **Sign off**.
+3. Employee → the sign-off package: reconciliation, checklist, variances, adjusting entries → **Sign off**. A possible
+   duplicate PIXELSUITE charge ($59.99) is flagged as a warning: you can sign past it, and signing off records it as
+   resolved, with a note to dispute the charge with the vendor.
 4. Client → *Finances*: November is closed, with a plain-English summary. Employee approves the learned rule.
 
 *Firm admin → Demo controls → Reset demo data* restores the dataset for another take.
@@ -118,5 +129,8 @@ frontend/src/        Next.js: app/ (landing, client and employee portals, /desig
 docs/ARCHITECTURE.md the write-up
 ```
 
-Tests: `cd backend && uv run pytest -q`. A full run of both workflows against a live server:
-`cd backend && uv run python scripts/e2e_demo.py`.
+Tests: `cd backend && uv run pytest -q`. A full run of both workflows:
+`cd backend && uv run python scripts/e2e_demo.py` starts its own private API with throwaway demo data and prints ALL OK.
+To play them against a server you are running, pass its address (`scripts/e2e_demo.py http://127.0.0.1:8000`): the
+script resets that server's demo data first (`--no-reset` skips that) and leaves its run behind, so reset again before
+a demo (Firm admin → Demo controls → Reset demo data).

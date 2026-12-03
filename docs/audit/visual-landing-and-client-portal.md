@@ -1,5 +1,8 @@
 # Visual audit: landing page and client portal
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository.
+
 Scope: `/`, `/client`, `/client/todo`, `/client/finances` (all six tabs + ledger drawer), `/client/documents` (drop area,
 upload progress, drawer), `/client/connect` (all six tabs), and the client shell (top navigation, user menu,
 notifications, Ask Grok panel, phone tab bar, loading / offline / 404).

@@ -1,5 +1,8 @@
 # Functional audit: employee-workflows (`/employee/workflows`, `/employee/workflows/[id]`)
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository.
+
 Auditor: independent QA (did not build this). Date: 2026-12-01. No repository file was edited.
 
 - Checklist: `tmp/checklists/employee-ops.md`, sections 2 (EW-01..EW-22) and 3 (ED-01..ED-63, ED-26a, ED-26b) = **87 items**.

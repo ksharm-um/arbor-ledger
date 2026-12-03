@@ -1,5 +1,9 @@
 # Functional audit: employee-ops (Command Center, Clients, Client 360)
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository. Since this audit, for example, the Clients list
+> (EL-06) opens as cards again, with the table view one click away.
+
 Scope: `/employee`, `/employee/clients`, `/employee/clients/[id]`. Checklist: `checklists/employee-ops.md`, ids EC-01..32, EL-01..11, E3-01..64 (107 items), written before the rebuild.
 
 Environment: Next dev server on http://localhost:3000 (not restarted, no build). Private backend `audit-employee-ops` on http://127.0.0.1:8043 with its own data (step delay 0.35 s; 2.5 s for the "bot is running" captures). The shared API on :8000 was never used: every run passed `--api http://127.0.0.1:8043` literally and the first run printed `localStorage["arbor.apiBase"] = "http://127.0.0.1:8043"`. No repository file was edited.

@@ -1,5 +1,9 @@
 # Functional inventory: employee portal (second half), shell, providers, UI kit, domain kit, landing
 
+> Inventory written before the redesign, for the Dec 1, 2026 UI audit. It describes the interface as it was then, not
+> as it is now. For example, EA-16 and EA-17 below are now the "Grok Bot timeout" row (5 to 3,600 seconds, toast
+> "Grok Bot timeout set to {n} seconds"), and EA-18 treats an empty Public base URL as the normal local setup.
+
 Scope: `/employee/workforce`, `/employee/knowledge`, `/employee/messages`, `/employee/admin`, `/` (landing), root layout, error boundaries, not-found, both shells, GlobalSearch, GrokAssistant, `providers/portal.tsx`, behaviour of `components/ui/**` and `components/domain/**`.
 
 All paths are relative to `frontend/src/`. Every file is a Client Component (`"use client"`) unless noted. Element ids: EF (workforce), EK (knowledge), EM (messages), EA (admin), LP (landing), SH (shell), NF (not-found / error pages).

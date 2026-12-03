@@ -1,5 +1,8 @@
 # Functional audit: employee-fleet (`/employee/workforce`, `/employee/knowledge`)
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository.
+
 Checklist: `checklists/employee-admin-shell.md`, ids EF-01..EF-35 and EK-01..EK-27 (62 items).
 Rules checked against: `docs/DESIGN_SYSTEM.md` section 10.
 

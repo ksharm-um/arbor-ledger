@@ -1,15 +1,18 @@
 # Third-party notices
 
 Arbor Ledger's frontend includes interface components copied from open-source libraries and then adapted. Each copied
-file lives under `frontend/src/components/vendor/` and starts with a header that names its source, its licence and what
-was changed. The licences below apply to those files.
+component lives under `frontend/src/components/vendor/` and starts with a header that names its source, its licence and
+what was changed. The styles those components need were copied too: they live in `frontend/src/styles/vendor-*.css`, one
+stylesheet per library, and each names its source in its header. The licences below apply to all of these files.
 
-| Folder | Source | Licence |
+| Files | Source | Licence |
 |---|---|---|
-| `vendor/reactbits/` | React Bits by David Haz, <https://reactbits.dev> (github.com/DavidHDev/react-bits) | MIT + Commons Clause, full text below |
-| `vendor/magicui/` | Magic UI, <https://magicui.design> (github.com/magicuidesign/magicui) | MIT, full text below |
-| `vendor/uiverse/` | Elements from Uiverse.io (github.com/uiverse-io/galaxy), re-implemented; each file credits its author | MIT, full text below |
-| `vendor/registry/` | Components listed on 21st.dev, taken from their authors' own open registries: shadcn/ui (ui.shadcn.com), Aceternity UI (ui.aceternity.com), Motion Primitives (motion-primitives.com), Prompt Kit (prompt-kit.com), Kokonut UI (kokonutui.com), Kibo UI (kibo-ui.com), Origin UI (originui.com) | MIT, as published by each library; each file names its library |
+| `components/vendor/reactbits/`, `styles/vendor-reactbits.css` | React Bits by David Haz, <https://reactbits.dev> (github.com/DavidHDev/react-bits) | MIT + Commons Clause, full text below |
+| `components/vendor/magicui/`, `styles/vendor-magicui.css` | Magic UI, <https://magicui.design> (github.com/magicuidesign/magicui) | MIT, full text below |
+| `components/vendor/uiverse/`, `styles/vendor-uiverse.css` | Elements from Uiverse.io (github.com/uiverse-io/galaxy), re-implemented; each file credits its author | MIT, full text below |
+| `components/vendor/registry/`, `styles/vendor-registry.css` | Components listed on 21st.dev, taken from their authors' own open registries: shadcn/ui (ui.shadcn.com), Aceternity UI (ui.aceternity.com), Motion Primitives (motion-primitives.com), Prompt Kit (prompt-kit.com), Kokonut UI (kokonutui.com), Kibo UI (kibo-ui.com), Origin UI (originui.com) | MIT, as published by each library; each file, and each block of the stylesheet, names its library |
+
+Paths are relative to `frontend/src/`.
 
 The React Bits licence allows using the components inside an application such as this one. It does not allow selling,
 sublicensing or redistributing the components themselves, alone or as a library.
@@ -104,8 +107,9 @@ SOFTWARE.
 
 ## Components listed on 21st.dev
 
-The files in `frontend/src/components/vendor/registry/` come from shadcn/ui, Aceternity UI, Motion Primitives,
-Prompt Kit, Kokonut UI, Kibo UI and Origin UI, each published under the MIT licence by its authors. The MIT licence
-grants, to any person obtaining a copy of the software, the right to use, copy, modify, merge, publish, distribute,
-sublicense and sell it, provided the copyright notice and the permission notice are included, and provides the
-software "as is", without warranty of any kind. See each library's repository for its copyright line and the full text.
+The files in `frontend/src/components/vendor/registry/`, and the styles in `frontend/src/styles/vendor-registry.css`,
+come from shadcn/ui, Aceternity UI, Motion Primitives, Prompt Kit, Kokonut UI, Kibo UI and Origin UI, each published
+under the MIT licence by its authors. The MIT licence grants, to any person obtaining a copy of the software, the right
+to use, copy, modify, merge, publish, distribute, sublicense and sell it, provided the copyright notice and the
+permission notice are included, and provides the software "as is", without warranty of any kind. See each library's
+repository for its copyright line and the full text.

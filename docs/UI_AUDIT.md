@@ -2,7 +2,9 @@
 
 This is the audit of the redesigned Arbor Ledger interface: the landing page, the client portal and the employee
 portal. It records what was tested, what was found, what was fixed, and what an independent re-test confirmed.
-The detailed reports, with the evidence for each item, are in [`docs/audit/`](audit/).
+The detailed reports are in [`docs/audit/`](audit/). They are a snapshot of the audit run on Dec 1, 2026: the
+interface has changed in places since, and the screenshots and scripts the reports cite as evidence were kept locally
+and are not in the repository.
 
 **Bottom line:** every inventoried control was exercised against a live backend and its effect checked. Every portal
 route now passes the automated checks for overflow, clipped text, colour contrast, typography and accessible names at
@@ -45,7 +47,7 @@ No real money, accounts or external services were touched. All testing used priv
 - The client portal has a top navigation and a phone tab bar instead of a sidebar.
 - Search is a command palette (Ctrl or Cmd+K).
 - The employee AI mode moved into the sidebar's status rows.
-- The Clients list opens as a table.
+- The Clients list opens as cards, as before, with a dense table view one click away.
 - The Command Center groups work into three lanes, and a workflow with a pending decision shows once instead of twice.
 - On Workflows, below 64rem of width the list shows cards instead of a table.
 - On a workflow page, the error and pause banners became a one-line notice under the steps, and the decision labels say
@@ -144,7 +146,7 @@ The landing page's hits are false positives:
 - 20 are sections that fade in on scroll. The check reads them at 0% opacity before they have been scrolled into view.
 - The 21st is a visually hidden radio button inside a labelled segmented control.
 
-Other checks on the final code:
+Other checks on the code as it was at the end of the audit (Dec 1, 2026):
 
 - **Types:** `npx tsc --noEmit` reports 0 errors.
 - **Lint:** `npm run lint` is clean.

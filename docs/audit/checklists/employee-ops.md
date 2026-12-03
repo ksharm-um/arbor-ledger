@@ -1,5 +1,8 @@
 # Employee portal, operations half: functional inventory
 
+> Inventory written before the redesign, for the Dec 1, 2026 UI audit. It describes the interface as it was then, not
+> as it is now.
+
 Scope: `/employee` (Command Center), `/employee/workflows`, `/employee/workflows/[id]`, `/employee/clients`, `/employee/clients/[id]`.
 Source root: `frontend/src`. All files are Client Components (`"use client"`). Line counts are `wc -l`.
 

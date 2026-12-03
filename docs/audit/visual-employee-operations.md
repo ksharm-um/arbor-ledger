@@ -1,5 +1,8 @@
 # Visual audit: employee operations (Command Center, Clients, Client 360, Workflows, workflow detail, employee shell)
 
+> Snapshot of the Dec 1, 2026 UI audit. The interface has changed in places since, and the screenshots and scripts
+> this report cites were kept locally; they are not in the repository.
+
 Auditor: independent design review against `docs/DESIGN_SYSTEM.md`. No repository file was edited.
 
 - Screenshots: `S = screenshots/audit/employee-ops-review/` (copied there from `.../out/audit/eo/`, which another agent also writes into; the copies are mine and unchanged).

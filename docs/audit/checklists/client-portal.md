@@ -1,5 +1,8 @@
 # Client portal — functional inventory (regression checklist)
 
+> Inventory written before the redesign, for the Dec 1, 2026 UI audit. It describes the interface as it was then, not
+> as it is now.
+
 Scope: routes `/client`, `/client/todo`, `/client/finances`, `/client/documents`, `/client/connect`.
 Source roots (all under `frontend/src`): `app/client/**` and `components/client/**`.
 Every file is a Client Component (`"use client"`). Line numbers refer to the files as they were when this was written.
