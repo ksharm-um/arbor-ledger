@@ -80,10 +80,13 @@ def test_hosted_mode_is_shared_but_credentials_stay_server_side(monkeypatch):
         settings.update(bot_driver=previous)
 
 
-def test_hosted_native_delivery_waits_for_commit_and_keeps_its_mode(monkeypatch):
+def test_hosted_delivery_waits_for_commit_and_resumes_in_selected_mode(monkeypatch):
     monkeypatch.setenv("GROKBOT_WEBHOOK_URL_AP", "https://routine.invalid/hook")
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://arbor-ledger.vercel.app")
     monkeypatch.setattr(runner, "send_native", lambda *_: pytest.fail("sent before workbook commit"))
+    async def in_app(_wf, _routine, _payload):
+        return None
+    monkeypatch.setattr(runner, "_post_local", in_app)
     previous = settings.get("bot_driver")
     wf = start_bill("S1", go=False)
 
@@ -96,14 +99,48 @@ def test_hosted_native_delivery_waits_for_commit_and_keeps_its_mode(monkeypatch)
         settings.update(bot_driver="native")
         first, = asyncio.run(collect())
         settings.update(bot_driver="sim")
-        resumed, = asyncio.run(collect())
+        resumed = asyncio.run(collect())
         assert first["brief_url"].startswith("https://arbor-ledger.vercel.app/")
         assert first["connection_profile"] == "vercel"
-        assert resumed["delivery_id"] != first["delivery_id"]
+        assert resumed == []
         assert not store.find("webhook_log", workflow_id=wf["id"])
-        assert engine.context(engine.get(wf["id"]))["demo_driver"] == "native"
+        assert engine.context(engine.get(wf["id"]))["demo_driver"] == "sim"
+        assert not engine.get(wf["id"]).get("lease_owner")
+        late = asyncio.run(tools.call_tool("read_document", workflow_id=wf["id"], bot="document_intelligence", via="native"))
+        assert not late["ok"]
     finally:
         settings.update(bot_driver=previous)
+
+
+def test_regular_demo_and_callback_select_the_same_workbook(monkeypatch):
+    import httpx
+    from starlette.responses import JSONResponse
+    from hosted import WorkbookSession
+
+    async def report(workspace, is_new, scope, receive, send):
+        response = JSONResponse({"workspace": workspace, "callback": settings.callback_base_url(),
+                                 "path": scope["path"], "available": config.routine_access.get()})
+        await response(scope, receive, send)
+
+    monkeypatch.setenv("ARBOR_NATIVE_CALLBACK_TOKEN", "test-callback")
+    monkeypatch.setenv("ARBOR_ROUTINES_WORKSPACE", "a" * 32)
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://arbor-ledger.vercel.app")
+    workspace = "b" * 32
+    middleware = object.__new__(WorkbookSession)
+    monkeypatch.setattr(middleware, "serve_workspace", report)
+
+    async def check():
+        transport = httpx.ASGITransport(app=middleware)
+        async with httpx.AsyncClient(transport=transport, base_url="https://arbor-ledger.vercel.app") as client:
+            portal = await client.get("/api/meta", headers={"Cookie": "arbor_demo=" + workspace})
+            data = portal.json()
+            assert data["available"] and data["workspace"] == workspace
+            url = data["callback"] + "/api/bot/workflows/WF-2017/brief"
+            assert (await client.get(url)).status_code == 401
+            bot = await client.get(url, headers={"Authorization": "Bearer test-callback"})
+            assert bot.json()["workspace"] == workspace
+            assert bot.json()["path"] == "/api/bot/workflows/WF-2017/brief"
+    asyncio.run(check())
 
 
 def run(workflow_id: str) -> dict:

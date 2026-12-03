@@ -335,6 +335,7 @@ interface PortalContextValue {
   client: Client | null;
   meta: Meta;
   refreshMeta: () => Promise<void>;
+  changeDemoMode: (mode: "sim" | "native") => Promise<void>;
   /** re-reads the signed-in user / client from the API (e.g. after onboarding steps change) */
   refreshSession: () => Promise<void>;
   /** demo persona switch: signs in as another seed user of this portal and refreshes every data view */
@@ -471,6 +472,11 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
   }, [failed]);
 
   // ── meta ──
+  const changeDemoMode = useCallback(async (mode: "sim" | "native") => {
+    const ai = await publicApi.setDemoMode(portal, mode);
+    setBoot((current) => current.status === "ready" ? { ...current, meta: { ...current.meta, ai } } : current);
+  }, [portal]);
+
   const refreshMeta = useCallback(() => {
     return publicApi
       .meta()
@@ -665,11 +671,12 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
             client: session.client ?? null,
             meta,
             refreshMeta,
+            changeDemoMode,
             refreshSession,
             switchUser,
           }
         : null,
-    [portal, session, meta, refreshMeta, refreshSession, switchUser],
+    [portal, session, meta, refreshMeta, changeDemoMode, refreshSession, switchUser],
   );
 
   // Every route gets its own browser tab title ("AI Workforce · Arbor Ledger"), from the first paint of the boot screen.

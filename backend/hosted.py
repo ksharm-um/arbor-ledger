@@ -18,7 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse
 
 # The bundled application is read-only. Workbook paths must agree across function instances.
-os.environ["ARBOR_DATA_DIR"] = "/tmp/arbor-ledger-hosted"
+os.environ.setdefault("ARBOR_DATA_DIR", "/tmp/arbor-ledger-hosted")
 os.environ["BOT_DRIVER"] = "sim"
 os.environ["SIM_STEP_DELAY"] = "0"
 if os.environ.get("VERCEL_URL"):

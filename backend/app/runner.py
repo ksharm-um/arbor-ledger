@@ -103,12 +103,16 @@ def payload_for(wf: dict, event: str) -> dict:
     base = settings.callback_base_url()
     bot = engine.acting_bot(wf)
     label = WF_TYPE_LABELS.get(wf["type"], wf["type"])
+    local_profile = (
+        "For this localhost workflow, run `source ~/.arbor/env localhost` before checking the URLs. "
+        if base.startswith(("http://127.0.0.1:", "http://localhost:")) else ""
+    )
     return {
         "event": event, "routine": wf["type"], "workflow_id": wf["id"], "workflow_type": wf["type"],
         "client_id": wf["client_id"], "client_name": client_name(wf["client_id"]), "stage": wf.get("stage"), "bot": bot,
         "title": wf.get("title"), "brief_url": f"{base}/api/bot/workflows/{wf['id']}/brief",
         "tools_url": f"{base}/api/bot/tools", "mcp_url": f"{base}/mcp",
-        "message": (f"Arbor Ledger workflow {wf['id']} ({label}) for {client_name(wf['client_id'])} needs a bot turn at stage "
+        "message": (f"{local_profile}Arbor Ledger workflow {wf['id']} ({label}) for {client_name(wf['client_id'])} needs a bot turn at stage "
                     f"'{wf.get('stage')}' (bot: {bot}). GET brief_url with 'Authorization: Bearer <ARBOR_BOT_TOKEN>', act with the "
                     "listed tools (POST tools_url/<tool> with {workflow_id, bot, args}), and repeat until the brief says wait or done."),
         "sent_at": now_iso(),
@@ -133,11 +137,8 @@ async def _deliver(workflow_id: str, event: str) -> None:
     payload = payload_for(wf, event)
     invocation = _invocation.get()
     if invocation is not None:
-        pinned = engine.context(wf).get("demo_driver")
-        if pinned in ("sim", "native"):
-            driver = pinned
-        else:
-            engine.set_context(workflow_id, demo_driver=driver)
+        # Mode changes take effect at the next webhook, including after a human decision.
+        engine.set_context(workflow_id, demo_driver=driver, hosted_delivery=None)
         if driver == "native":
             delivery_id = secrets.token_hex(12)
             expires = datetime.now().astimezone() + timedelta(seconds=int(settings.native_timeout_seconds))
@@ -150,6 +151,8 @@ async def _deliver(workflow_id: str, event: str) -> None:
                 "Both URLs must match the profile's HTTPS origin exactly. " + payload["message"])
             invocation.native_deliveries.append(payload)
             return
+        if wf.get("lease_owner") == "native":
+            engine.touch(workflow_id, lease_owner=None, lease_expires_at=None)
     if driver == "native":
         if await _post_native(wf, routine, payload):
             timeout = int(settings.native_timeout_seconds)

@@ -42,7 +42,7 @@ def set_demo_mode(mode: str, user: dict) -> dict:
         settings.update(bot_driver=mode)
         label = "Grok Bot routines" if mode == "native" else "Simulation"
         log_event(actor_type=user["role"], actor=user["name"], kind="system",
-                  title=f"{user['name']} switched new demo workflows to {label}.")
+                  title=f"{user['name']} switched the demo to {label}.")
         views.reset_briefing()
         emit(["admin", "bots"])
     return views.ai_mode()

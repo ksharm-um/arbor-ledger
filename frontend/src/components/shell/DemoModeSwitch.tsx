@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import { usePortal, useToast } from "@/components/providers/portal";
-import { publicApi } from "@/lib/api";
 import { cn } from "@/lib/format";
 
 export function DemoModeSwitch({ className }: { className?: string }) {
-  const { portal, meta, refreshMeta } = usePortal();
+  const { meta, changeDemoMode } = usePortal();
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   const on = meta.ai.driver === "native";
@@ -15,8 +14,7 @@ export function DemoModeSwitch({ className }: { className?: string }) {
   async function toggle() {
     setSaving(true);
     try {
-      await publicApi.setDemoMode(portal, on ? "sim" : "native");
-      await refreshMeta();
+      await changeDemoMode(on ? "sim" : "native");
     } catch (err) {
       toast({ title: "Couldn’t change demo mode", description: err instanceof Error ? err.message : undefined, tone: "error" });
     } finally {
@@ -32,7 +30,7 @@ export function DemoModeSwitch({ className }: { className?: string }) {
       aria-checked={on}
       aria-busy={saving}
       disabled={saving || (!available && !on)}
-      title={available ? "Choose how new workflows run" : "Connect both Grok Bot routines in Settings"}
+      title={available ? "Choose how the next workflow step runs" : "Connect both Grok Bot routines in Settings"}
       onClick={toggle}
       className={cn("flex min-h-10 w-full items-center justify-between gap-3 rounded-[var(--r-ctl)] text-left text-xs text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default", className)}
     >

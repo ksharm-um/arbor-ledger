@@ -227,6 +227,8 @@ async def call_tool(name: str, *, workflow_id: str, bot: str, args: dict | None 
         wf = engine.get(workflow_id)
     except KeyError:
         return {"ok": False, "error": log_unknown_workflow(via, name, workflow_id)}
+    if via in ("native", "mcp") and engine.context(wf).get("demo_driver") in ("sim", "api"):
+        return {"ok": False, "error": "This turn is running in the app. Its Grok Bot routine can stop."}
     if tool is None:
         return _reject(bot, name, wf, f"Unknown tool '{name}'. Use only the tools listed in the brief.", via, started)
     if not bots.is_bot(bot):
