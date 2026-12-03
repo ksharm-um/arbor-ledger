@@ -1,0 +1,9 @@
+Change of plan for Arbor Ledger, from a live test just now: the other six Arbor Bots run on their own computers, so they cannot reach Arbor Ledger at http://127.0.0.1:8000 on my Mac or read ~/.arbor/env. Only you can.
+
+1. Update both routines, "Arbor Ledger - Bill to Pay" and "Arbor Ledger - Month-end Close". Replace the step that delegates a stage to another Bot with this step:
+"Do the stage yourself in this run, on my Mac. The brief's bot field names the role that acts (document_intelligence, accounting, controller, cash_operations, client_relations, learning or chief_of_staff). Follow that role's instruction file in ~/arbor/bots/ (01-chief-of-staff.md to 07-learning.md) and send every tool call with "bot": "<the bot field from the brief>". Do not hand stages to the other Arbor Bots."
+Keep every other step and rule of both routines exactly as they are.
+
+2. Replace your earlier lasting rule about handing Arbor Ledger stages to the other six Bots with this one: for Arbor Ledger you run every stage yourself on my Mac, acting as the role the brief names, and the other six Bots are the role owners whose instruction files you follow.
+
+Do not run anything now. Reply with the updated delegation step of each routine, word for word.

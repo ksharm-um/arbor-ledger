@@ -43,7 +43,7 @@ cd frontend && npm install && npm run dev
 On other ports, start the API with `--port 8001` and the portals with
 `NEXT_PUBLIC_API_URL=http://localhost:8001 npm run dev -- --port 3001`.
 
-Open <http://localhost:3000>. It works with **no keys at all** (the Simulation driver). The first boot writes the
+Open <https://arbor-ledger.vercel.app>. It works with **no keys at all** (the Simulation driver). The first boot writes the
 fictional dataset to `backend/data/arbor_ledger.xlsx` — the Excel workbook is the single source of truth.
 
 ## Connect Grok Bot

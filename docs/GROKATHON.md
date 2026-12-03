@@ -6,7 +6,7 @@ Arbor Ledger is a bookkeeping service for small businesses. At Kerrytown Coffee 
 
 ## Two workflows to try
 
-Open the client and employee portals side by side. Both show the same work from different perspectives. The demo uses fictional financial data and simulated payments. [Three-minute walkthrough](../README.md#demo-script-about-3-minutes)
+Open the client and employee portals side by side. Both show the same work from different perspectives. The demo uses fictional financial data and simulated payments. [Three-minute walkthrough](demo/arbor-ledger-demo.mp4)
 
 ### Bill to Pay
 
