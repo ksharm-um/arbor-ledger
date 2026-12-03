@@ -55,8 +55,8 @@ export function WorkflowLink({ id }: { id: string }) {
   );
 }
 
-/** `task.attempts` counts the tries that made no progress, each followed by another try. */
-function retriesText(attempts: number): string {
+/** `task.attempts` counts the tries that made no progress, each followed by another try: "1 retry", "3 retries". */
+export function retriesText(attempts: number): string {
   return `${attempts} ${attempts === 1 ? "retry" : "retries"}`;
 }
 

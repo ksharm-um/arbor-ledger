@@ -7,7 +7,7 @@ import { Figure, FleetFlow, RefText, Section, type FleetBot } from "@/components
 import { Skeleton, Stat } from "@/components/ui";
 import { isBotId } from "@/lib/bots";
 import { cn, dateTime, timeAgo, toDate } from "@/lib/format";
-import type { ActivityEvent, Bot, BotId, Task } from "@/lib/types";
+import type { ActivityEvent, Approval, Bot, BotId, Task } from "@/lib/types";
 import { botLiveState, parkedTasks, type BotLiveState } from "./bot-state";
 
 /** How long a handoff that just arrived is drawn as a beam between the two bots. */
@@ -130,6 +130,26 @@ function figureInk(value: number | null, active = "text-ink"): string {
 }
 
 /**
+ * What waits on a person. On the firm: the pending decisions (the navigation's list, so the two counts agree) plus any
+ * blocked step with no decision raised (an escalation, answered by a redirect); a class D bank-detail check blocks its
+ * step and raises a decision, so it counts once. On clients: the steps parked at a client (an authorization, an
+ * answer). Null until both lists have loaded.
+ */
+function waitingOnPeople(
+  approvals: Approval[] | undefined,
+  tasks: Task[] | undefined,
+): { onEmployee: number; onClient: number } | null {
+  if (!approvals || !tasks) return null;
+  const decisions = approvals.filter((a) => a.status === "pending" && a.audience === "employee");
+  const decided = new Set(decisions.map((a) => a.workflow_id).filter((id): id is string => Boolean(id)));
+  const escalated = tasks.filter((t) => t.status === "blocked" && !decided.has(t.workflow_id)).length;
+  return {
+    onEmployee: decisions.length + escalated,
+    onClient: tasks.filter((t) => t.status === "awaiting_client").length,
+  };
+}
+
+/**
  * The four numbers that sum the fleet up, as one ruled strip of kit `Stat`s on a single surface (the Command Center's
  * strip): two columns, four from a medium width of the section itself.
  */
@@ -137,18 +157,21 @@ function FleetStats({
   bots,
   systemPaused,
   tasks,
+  approvals,
 }: {
   bots: Bot[];
   systemPaused: boolean;
   tasks: Task[] | undefined;
+  approvals: Approval[] | undefined;
 }) {
   const working = bots.filter((b) => b.status === "working").length;
   const queued = bots.reduce((sum, b) => sum + b.queue_depth, 0);
   const doneToday = bots.reduce((sum, b) => sum + b.completed_today, 0);
   const doneTotal = bots.reduce((sum, b) => sum + b.completed_total, 0);
-  const onEmployee = tasks ? tasks.filter((t) => t.status === "awaiting_employee").length : null;
-  const onClient = tasks ? tasks.filter((t) => t.status === "awaiting_client").length : null;
-  const awaiting = onEmployee === null || onClient === null ? null : onEmployee + onClient;
+  const people = waitingOnPeople(approvals, tasks);
+  const onEmployee = people ? people.onEmployee : null;
+  const onClient = people ? people.onClient : null;
+  const awaiting = people ? people.onEmployee + people.onClient : null;
 
   return (
     <div className="ui-card overflow-hidden">
@@ -192,9 +215,9 @@ function FleetStats({
           }
           sub={
             awaiting === null
-              ? "Tasks parked at a person"
+              ? "Decisions and requests"
               : awaiting === 0
-                ? "No task waits on a person"
+                ? "Nothing waits on a person"
                 : `${onEmployee} on you · ${onClient} on clients`
           }
         />
@@ -242,6 +265,7 @@ export function FleetSection({
   loaded,
   systemPaused,
   tasks,
+  approvals,
   handoffs,
   onOpen,
   footer,
@@ -252,6 +276,8 @@ export function FleetSection({
   loaded: boolean;
   systemPaused: boolean;
   tasks: Task[] | undefined;
+  /** the firm's pending decisions (the navigation's list) */
+  approvals: Approval[] | undefined;
   handoffs: ActivityEvent[] | undefined;
   /** a tile was selected: open that bot's inspector */
   onOpen: (id: BotId) => void;
@@ -283,7 +309,7 @@ export function FleetSection({
             <DiagramSkeleton />
           )}
         </div>
-        {loaded ? <FleetStats bots={bots} systemPaused={systemPaused} tasks={tasks} /> : <StatsSkeleton />}
+        {loaded ? <FleetStats bots={bots} systemPaused={systemPaused} tasks={tasks} approvals={approvals} /> : <StatsSkeleton />}
         {footer ? <div className="mt-3">{footer}</div> : null}
       </div>
     </Section>

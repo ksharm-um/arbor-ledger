@@ -46,6 +46,8 @@ export function JournalEntriesCard({
   const posted = rows.filter((entry) => entry.status === "posted").length;
   const proposed = rows.filter((entry) => entry.status === "proposed").length;
   const finished = workflow.status === "completed" || workflow.status === "rejected" || workflow.status === "cancelled";
+  // a close proposes adjusting entries late in its run; a bill proposes one entry once its evidence is read
+  const isClose = workflow.type === "month_end_close";
   const ledgerHref = `/employee/clients/${encodeURIComponent(workflow.client_id)}#ledger`;
   // entries booked for this bill that the page has not loaded (they live in the client ledger)
   const billEntries = [
@@ -94,10 +96,18 @@ export function JournalEntriesCard({
           </EmptyLine>
         ) : (
           <EmptyLine>
-            <span className="font-medium text-ink-2">{finished ? "This workflow posted no entries." : "No entries proposed yet."}</span>{" "}
+            <span className="font-medium text-ink-2">
+              {finished ? "This workflow posted no entries." : isClose ? "No adjusting entries proposed yet." : "No entries proposed yet."}
+            </span>{" "}
             {finished
-              ? "It ended before anything reached the ledger."
-              : "The Accounting bot proposes a balanced entry once the evidence is extracted. Nothing posts without validation."}
+              ? workflow.status === "completed"
+                ? isClose
+                  ? "The close needed no adjusting entries."
+                  : "Nothing needed booking."
+                : "It ended before anything reached the ledger."
+              : isClose
+                ? "The Accounting bot proposes adjusting entries after the bank feed is reconciled and the client has answered. Nothing posts until you sign off."
+                : "The Accounting bot proposes a balanced entry once the evidence is extracted. Nothing posts without validation."}
           </EmptyLine>
         )
       ) : (
@@ -129,7 +139,29 @@ export function JournalEntriesCard({
 // ───────────────────────────── month-end close ─────────────────────────────
 type PackageTab = "pnl" | "bs" | "cf";
 
-export function CloseCard({ close, collapsed }: { close: ClosePeriod; collapsed: boolean }) {
+/**
+ * Where the bank reconciliation is while there is none to show yet, read from the close workflow: being matched now,
+ * not started, or stopped. Null when the workflow says nothing more than the shared card's own line.
+ */
+function reconciliationPending(workflow: Workflow | undefined): string | null {
+  if (!workflow) return null;
+  const { status, stage } = workflow;
+  if (status === "failed" || status === "rejected" || status === "cancelled") {
+    return "Not reconciled. The close stopped before the bank feed was matched to the ledger.";
+  }
+  if (stage === "kickoff" || status === "queued") {
+    return "Not reconciled yet. The Accounting bot matches the bank feed to the ledger once the Chief of Staff bot has planned the close.";
+  }
+  if (stage === "reconcile") {
+    return status === "running"
+      ? "Reconciling now. The Accounting bot is matching the bank feed to the ledger."
+      : "Not reconciled yet. The Accounting bot matches the bank feed to the ledger when the close continues.";
+  }
+  return null;
+}
+
+export function CloseCard({ close, collapsed, workflow }: { close: ClosePeriod; collapsed: boolean; workflow?: Workflow }) {
+  const pending = close.reconciliation ? null : reconciliationPending(workflow);
   const [tab, setTab] = useState<PackageTab>("pnl");
   const published = !!close.published_at || close.status === "closed";
   const checklist = close.checklist ?? [];
@@ -154,7 +186,11 @@ export function CloseCard({ close, collapsed }: { close: ClosePeriod; collapsed:
       defaultOpen={!collapsed}
     >
       <div className="@container space-y-10">
-        <ReconciliationCard rec={close.reconciliation} />
+        {pending ? (
+          <p className="ui-card ui-card-pad text-[0.8125rem] leading-5 text-ink-3">{pending}</p>
+        ) : (
+          <ReconciliationCard status={close.status} rec={close.reconciliation} />
+        )}
 
         <div className="grid gap-x-10 gap-y-9 @2xl:grid-cols-2">
           <div className="min-w-0">
@@ -233,7 +269,8 @@ export function RuleCard({ rule, collapsed }: { rule: Rule; collapsed: boolean }
   return (
     <CollapsibleSection
       id={SECTION_IDS.rule}
-      title="Rule learned from this workflow"
+      // learned only once it is published; a rejected or pending rule was proposed, its status says the rest
+      title={rule.status === "published" ? "Rule learned from this workflow" : "Rule proposed from this workflow"}
       subtitle={
         collapsed ? (
           "The rule and its test run are in the decision package above."

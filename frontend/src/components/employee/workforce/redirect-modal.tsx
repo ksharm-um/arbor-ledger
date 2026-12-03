@@ -8,7 +8,8 @@ import { useAction, useApi } from "@/lib/hooks";
 import { employeeApi } from "@/lib/api";
 import { BOTS, BOT_ORDER, isBotId } from "@/lib/bots";
 import { cn, readableText, titleCase } from "@/lib/format";
-import type { Bot, Task, Workflow, WorkflowDetail, WorkflowStatus } from "@/lib/types";
+import type { Bot, Task, ToolSpec, Workflow, WorkflowDetail, WorkflowStatus } from "@/lib/types";
+import { reassignTargets, type TaskWithEligible } from "./stage-tools";
 import { canRedirect, WorkflowLink } from "./task-table";
 import { sortBots } from "./util";
 
@@ -141,33 +142,38 @@ function FormPlaceholder() {
 }
 
 /**
- * Redirect a task: re-run it with an optional human instruction and / or hand it to another bot.
- * Shared by the task queue, the roster and the bot inspector. Open it by passing a task.
+ * Redirect a task: re-run it with an optional human instruction and / or hand it to another bot that holds the tools
+ * its step needs. Shared by the task queue, the roster and the bot inspector. Open it by passing a task.
  */
 export function RedirectModal({
   task,
   bots,
+  tools,
   onClose,
   onDone,
 }: {
   task: Task | null;
   bots: Bot[];
+  /** the tool registry, when the page has it (the dialog reads it itself otherwise) */
+  tools?: ToolSpec[];
   onClose: () => void;
   onDone: (task: Task) => void;
 }) {
   if (!task) return null;
   // keyed so the form starts clean for every task
-  return <RedirectForm key={task.id} task={task} bots={bots} onClose={onClose} onDone={onDone} />;
+  return <RedirectForm key={task.id} task={task} bots={bots} tools={tools} onClose={onClose} onDone={onDone} />;
 }
 
 function RedirectForm({
   task,
   bots,
+  tools,
   onClose,
   onDone,
 }: {
   task: Task;
   bots: Bot[];
+  tools?: ToolSpec[];
   onClose: () => void;
   onDone: (task: Task) => void;
 }) {
@@ -178,7 +184,6 @@ function RedirectForm({
 
   const options = botOptions(bots);
   const currentName = options.find((o) => o.id === task.bot)?.name ?? (isBotId(task.bot) ? BOTS[task.bot].name : task.bot);
-  const target = options.find((o) => o.id === bot) ?? null;
   const text = instruction.trim();
   const statusGate = redirectGate(task);
   // the task's own status passes: check the workflow once, so a redirect that cannot work says so before any typing
@@ -188,8 +193,27 @@ function RedirectForm({
     topics: [],
     pollMs: 0,
   });
-  const checking = checkWorkflow && !workflow.data && !workflow.error;
+  // which bots hold the step's tools: the control plane's list on the task, else the registry (the page's, or read here)
+  const serverKnows = Array.isArray((task as TaskWithEligible).eligible_bots);
+  const registry = useApi<ToolSpec[]>(() => employeeApi.tools(), {
+    enabled: !statusGate && !tools && !serverKnows,
+    topics: [],
+    pollMs: 0,
+  });
+  const toolList = tools ?? registry.data;
+  const checking =
+    (checkWorkflow && !workflow.data && !workflow.error) || (!statusGate && !serverKnows && !toolList && !registry.error);
   const gate = statusGate ?? workflowGate(task, workflow.data);
+  // null = it could not be told here (the control plane still refuses a bot without the step's tools)
+  const targetIds = reassignTargets(
+    task,
+    workflow.data?.workflow.type,
+    toolList,
+    options.map((o) => o.id),
+  );
+  const choices = options.filter((o) => o.id !== task.bot && (!targetIds || (targetIds as string[]).includes(o.id)));
+  const target = choices.find((o) => o.id === bot) ?? null;
+  const canReassign = choices.length > 0;
   const showForm = !gate && !checking;
   const nothingSet = !text && !target;
   const title = readableText(task.title);
@@ -317,25 +341,40 @@ function RedirectForm({
               />
             </Field>
 
-            <Field label="Reassign to" hint="The new bot only gets the tools its own role allows.">
-              <Select value={bot} onChange={(event) => setBot(event.target.value)} disabled={busy}>
-                <option value="">{`Keep with ${currentName}`}</option>
-                {options
-                  .filter((o) => o.id !== task.bot)
-                  .map((o) => (
+            {canReassign ? (
+              <Field
+                label="Reassign to"
+                hint={
+                  targetIds
+                    ? "Only bots that hold the tools this step needs are listed."
+                    : "Only a bot that holds the tools this step needs can take it."
+                }
+              >
+                <Select value={bot} onChange={(event) => setBot(event.target.value)} disabled={busy}>
+                  <option value="">{`Keep with ${currentName}`}</option>
+                  {choices.map((o) => (
                     <option key={o.id} value={o.id}>
                       {`${o.number} · ${o.name}${o.paused ? " (paused)" : ""}`}
                     </option>
                   ))}
-              </Select>
-            </Field>
+                </Select>
+              </Field>
+            ) : (
+              <Field label="Reassign to">
+                <p className="text-[0.8125rem] leading-5 text-ink-2">
+                  No other bot holds the tools this step needs, so it stays with {currentName}.
+                </p>
+              </Field>
+            )}
 
             {target?.paused ? (
               <Callout tone="warning">{target.name} is paused. The task waits in its queue until you resume that bot.</Callout>
             ) : (
               <p className="text-xs leading-5 text-ink-3">
-                Give an instruction, pick another bot, or both. The step runs again and the redirect is recorded in the
-                audit trail. The same guardrails apply: a redirect cannot approve, pay or publish anything.
+                {canReassign
+                  ? "Give an instruction, pick another bot, or both. The step runs again and the redirect is recorded in the audit trail."
+                  : "Give an instruction and the step runs again with it. The redirect is recorded in the audit trail."}{" "}
+                The same guardrails apply: a redirect cannot approve, pay or publish anything.
               </p>
             )}
           </>

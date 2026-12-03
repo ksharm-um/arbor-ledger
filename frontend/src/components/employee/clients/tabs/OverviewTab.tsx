@@ -35,6 +35,15 @@ const CONNECTION_ICON: Record<Connection["kind"], ReactNode> = {
   billing: <Receipt />,
 };
 
+/** What each kind of connection is, in the words the client's Connect page uses. */
+const CONNECTION_KIND: Record<Connection["kind"], string> = {
+  bank: "Bank account",
+  card: "Credit card",
+  payroll: "Payroll",
+  pos: "Point of sale",
+  billing: "Invoicing",
+};
+
 function pctDelta(current: number, prior: number | null | undefined, invert = false): StatDelta | null {
   const text = changePct(current, prior);
   if (!text || prior === null || prior === undefined) return null;
@@ -212,7 +221,7 @@ export function OverviewTab({ data, onOpenTab }: { data: Client360; onOpenTab: (
                   <StatusChip kind="connection" status={conn.status} />
                 </div>
                 <p className="mt-0.5 text-xs leading-5 text-ink-3">
-                  {titleCase(conn.kind)} ·{" "}
+                  {CONNECTION_KIND[conn.kind] ?? titleCase(conn.kind)} ·{" "}
                   {conn.last_sync ? <span title={dateTime(conn.last_sync)}>last synced {timeAgo(conn.last_sync)}</span> : "never synced"}
                 </p>
               </div>
@@ -346,7 +355,8 @@ export function OverviewTab({ data, onOpenTab }: { data: Client360; onOpenTab: (
         <GridStat
           label="Receivables open"
           value={<Figure value={o.ar_open} format="compact" />}
-          sub={o.ar_overdue > 0 ? <span className="text-danger-fg">{moneyCompact(o.ar_overdue)} overdue</span> : "Nothing overdue"}
+          // overdue customer invoices are the client's to chase: the client's colour, as on every page of both portals
+          sub={o.ar_overdue > 0 ? <span className="text-info-fg">{moneyCompact(o.ar_overdue)} overdue</span> : "Nothing overdue"}
         />
         <GridStat
           label="Payables open"

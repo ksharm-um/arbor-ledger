@@ -5,6 +5,7 @@ import type {
   AccountType,
   Approval,
   Decision,
+  Doc,
   JournalEntry,
   Workflow,
   WorkflowStatus,
@@ -153,8 +154,14 @@ export interface NextStep {
   description: string;
 }
 
+/** What the page knows about the next gate, beyond the approval itself. */
+export interface NextStepOptions {
+  /** the entry comes back to the employee for review before the client authorizes (instructions found in the document) */
+  reviewFirst?: boolean;
+}
+
 /** Toast copy after a decision: what the human just did and what the workflow does next. */
-export function nextStep(approval: Approval, decision: Decision, subject?: string): NextStep {
+export function nextStep(approval: Approval, decision: Decision, subject?: string, options: NextStepOptions = {}): NextStep {
   switch (approval.kind) {
     case "journal_entry_review":
       if (decision === "approve") {
@@ -183,7 +190,9 @@ export function nextStep(approval: Approval, decision: Decision, subject?: strin
       if (decision === "approve") {
         return {
           title: "Bank details verified",
-          description: "The vendor file is updated with your call note and the workflow resumes toward client authorization.",
+          description: options.reviewFirst
+            ? "The vendor file is updated with your call note. Instructions were found in the document, so the entry comes to you for review before the client authorizes the payment."
+            : "The vendor file is updated with your call note and the workflow resumes toward client authorization.",
         };
       }
       return {
@@ -337,3 +346,14 @@ export const FLAG_WORDS: Record<string, string> = {
 
 /** Danger flags stop work; the rest ask for a closer look. */
 export const DANGER_FLAGS = new Set(["injection", "prompt_injection", "injection_detected", "bank_change", "bank_mismatch", "bank_details_changed"]);
+
+const INJECTION_FLAGS = new Set(["injection", "prompt_injection", "injection_detected"]);
+
+/**
+ * The document tried to give the AI instructions (they were treated as data). The Controller then sends the entry to
+ * an employee for review (POL-B5) before anything else happens.
+ */
+export function hasInjection(doc: Pick<Doc, "flags" | "extracted"> | null | undefined): boolean {
+  if (!doc) return false;
+  return (doc.flags ?? []).some((flag) => INJECTION_FLAGS.has(flag)) || Boolean(doc.extracted?.injection_detected);
+}

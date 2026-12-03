@@ -30,7 +30,8 @@ function Settled({ children }: { children: string }) {
 function dueHint(bill: Bill): { text: string; className: string } | null {
   if (bill.status === "paid" || bill.status === "rejected") return null;
   const d = bill.days_until_due;
-  if (d < 0) return { text: `${Math.abs(d)}d overdue`, className: "text-danger-fg" };
+  // late is a fact, not a block (red is for blocked work): set in ink, as the client's Bills to pay shows it
+  if (d < 0) return { text: `${Math.abs(d)}d overdue`, className: "font-medium text-ink" };
   if (d === 0) return { text: "due today", className: "text-warn-fg" };
   if (d <= 7) return { text: `in ${d}d`, className: "text-warn-fg" };
   // far enough off to need nobody yet: quiet, but still readable
@@ -109,7 +110,8 @@ export function PayablesTab({ data, accounts }: { data: Client360; accounts: Acc
         />
         <GridStat
           label="Overdue receivables"
-          value={<Figure value={o.ar_overdue} format="compact" className={o.ar_overdue > 0 ? "text-danger-fg" : undefined} />}
+          // overdue receivables are the client's to chase: the client's colour, the same on every page of both portals
+          value={<Figure value={o.ar_overdue} format="compact" className={o.ar_overdue > 0 ? "text-info-fg" : undefined} />}
           sub={o.ar_overdue > 0 ? "Cash Operations drafts the reminders" : "Nothing overdue"}
         />
       </StatGrid>
@@ -247,7 +249,7 @@ export function PayablesTab({ data, accounts }: { data: Client360; accounts: Acc
                         <>
                           <span className="font-mono">{inv.number}</span> · due <span className="tabular-nums">{dateShort(inv.due_date)}</span>
                           {inv.days_overdue > 0 ? (
-                            <span className="text-danger-fg">
+                            <span className="text-info-fg">
                               {" "}
                               · {inv.days_overdue} {inv.days_overdue === 1 ? "day" : "days"} overdue
                             </span>
@@ -291,7 +293,7 @@ export function PayablesTab({ data, accounts }: { data: Client360; accounts: Acc
                       <Td className="font-medium text-ink">{inv.customer_name}</Td>
                       <Td className="whitespace-nowrap font-mono text-xs text-ink-3">{inv.number}</Td>
                       <Td className="whitespace-nowrap tabular-nums">{dateShort(inv.due_date)}</Td>
-                      <Td numeric className={inv.days_overdue > 0 ? "text-danger-fg" : "text-ink-3"}>
+                      <Td numeric className={inv.days_overdue > 0 ? "text-info-fg" : "text-ink-3"}>
                         {inv.days_overdue > 0 ? inv.days_overdue : "—"}
                       </Td>
                       <Td numeric>

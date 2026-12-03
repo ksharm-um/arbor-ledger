@@ -2,8 +2,9 @@
 
 import { DocumentPreview, ExtractionFields, Money, StatusChip, StatusText } from "@/components/domain";
 import { KeyValue } from "@/components/ui";
-import { dateLong, dateTime, fileSize, timeAgo, titleCase } from "@/lib/format";
-import type { Bill, Doc, Vendor } from "@/lib/types";
+import { dateLong, dateTime, fileSize, timeAgo } from "@/lib/format";
+import type { Account, Bill, Doc, Vendor } from "@/lib/types";
+import { paymentMethod } from "./helpers";
 import { BankEnding, CollapsibleSection, DocumentFlags, fieldsBesideFlags, SECTION_IDS, SectionLabel } from "./parts";
 
 function BillSummary({ bill }: { bill: Bill }) {
@@ -24,7 +25,7 @@ function BillSummary({ bill }: { bill: Bill }) {
               <span>
                 {dateLong(bill.due_date)}
                 {!paid && bill.status !== "rejected" ? (
-                  <span className={bill.days_until_due < 0 ? "ml-1.5 text-xs text-danger-fg" : "ml-1.5 text-xs text-ink-3"}>
+                  <span className={bill.days_until_due < 0 ? "ml-1.5 text-xs font-medium text-ink" : "ml-1.5 text-xs text-ink-3"}>
                     {bill.days_until_due < 0
                       ? `${Math.abs(bill.days_until_due)}d overdue`
                       : bill.days_until_due === 0
@@ -53,7 +54,7 @@ function BillSummary({ bill }: { bill: Bill }) {
                   value: bill.paid_at ? (
                     <span>
                       {dateTime(bill.paid_at)}
-                      {bill.payment_method ? <span className="ml-1.5 text-xs text-ink-3">{titleCase(bill.payment_method)} (simulated)</span> : null}
+                      {bill.payment_method ? <span className="ml-1.5 text-xs text-ink-3">{paymentMethod(bill.payment_method)} (simulated)</span> : null}
                     </span>
                   ) : null,
                 },
@@ -65,7 +66,12 @@ function BillSummary({ bill }: { bill: Bill }) {
   );
 }
 
-function VendorSummary({ vendor }: { vendor: Vendor }) {
+/**
+ * The vendor as the firm has it on file. The default account reads as the chart of accounts names it ("6500 Repairs &
+ * Maintenance"); what the vendor usually supplies is its own line, so one code never appears under two names.
+ */
+function VendorSummary({ vendor, accounts }: { vendor: Vendor; accounts?: Account[] }) {
+  const accountName = vendor.default_account ? (accounts?.find((a) => a.code === vendor.default_account)?.name ?? null) : null;
   return (
     <div className="min-w-0">
       <SectionLabel
@@ -87,12 +93,11 @@ function VendorSummary({ vendor }: { vendor: Vendor }) {
             value: vendor.default_account ? (
               <span>
                 <span className="font-mono text-[0.8125rem]">{vendor.default_account}</span>
-                {vendor.category_hint ? <span className="ml-1.5 text-ink-2">{vendor.category_hint}</span> : null}
+                {accountName ? <span className="ml-1.5 text-ink-2">{accountName}</span> : null}
               </span>
-            ) : (
-              vendor.category_hint
-            ),
+            ) : null,
           },
+          ...(vendor.category_hint ? [{ label: "Usually supplies", value: vendor.category_hint }] : []),
           ...(vendor.notes ? [{ label: "Notes", value: vendor.notes }] : []),
         ]}
       />
@@ -108,12 +113,15 @@ export function EvidenceCard({
   doc,
   bill,
   vendor,
+  accounts,
   collapsed = false,
   flagsShown = false,
 }: {
   doc: Doc | null;
   bill: Bill | null;
   vendor: Vendor | null;
+  /** the chart of accounts, so an account code reads with its name */
+  accounts?: Account[];
   collapsed?: boolean;
   /** a pending decision package already spells out this document's flags */
   flagsShown?: boolean;
@@ -171,7 +179,7 @@ export function EvidenceCard({
         {bill || vendor ? (
           <div className="grid gap-x-10 gap-y-10 @2xl:grid-cols-2">
             {bill ? <BillSummary bill={bill} /> : null}
-            {vendor ? <VendorSummary vendor={vendor} /> : null}
+            {vendor ? <VendorSummary vendor={vendor} accounts={accounts} /> : null}
           </div>
         ) : null}
       </div>

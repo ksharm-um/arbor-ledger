@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, CalendarCheck, Eye, MessageSquare } from "lucide-react";
@@ -25,6 +25,10 @@ import { StartCloseModal } from "@/components/employee/workflows/StartCloseModal
 import { employeeApi } from "@/lib/api";
 import { periodLabel } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
+import type { Client360 } from "@/lib/types";
+
+/** Client 360 with the client's unread message count, which a newer control plane reports (left out by an older one). */
+type Client360WithUnread = Client360 & { unread_messages?: number | null };
 
 const TAB_IDS = [
   "overview",
@@ -149,6 +153,32 @@ function Client360({ id }: { id: string }) {
   const client = data?.client;
   const openWorkflows = data ? data.workflows.filter(isOpenWorkflow).length : 0;
 
+  // Reading this page changes nothing on the server: the client's messages stay unread until the Messages tab is open,
+  // as on the Messages page. Opening it reads the thread (tell the server, then read the client again so every count
+  // agrees); a message that arrives while it is open is marked the same way.
+  const unread = (data as Client360WithUnread | undefined)?.unread_messages;
+  const clientId = client?.id ?? null;
+  const latestMessage = lastMessage?.id ?? null;
+  const messagesOpen = tab === "messages" && clientId !== null;
+  /** the thread state being marked read right now, so one opening sends one request */
+  const marking = useRef<string | null>(null);
+  useEffect(() => {
+    // an older control plane leaves the count out: mark once per newest message while the tab is open
+    if (!messagesOpen || !clientId || (typeof unread === "number" && unread <= 0)) return;
+    const key = `${clientId}:${latestMessage ?? ""}`;
+    if (marking.current === key) return;
+    marking.current = key;
+    employeeApi.markThreadRead(clientId).then(
+      () => void refresh(),
+      // the count stays as the server has it; opening the tab again tries again
+      () => {
+        if (marking.current === key) marking.current = null;
+      },
+    );
+  }, [messagesOpen, clientId, unread, latestMessage, refresh]);
+  // the open thread reads as read at once, while the server is told
+  const unreadCount = !messagesOpen && typeof unread === "number" && unread > 0 ? unread : null;
+
   return (
     <div className="@container">
       <RevealGroup className="space-y-6 sm:space-y-8">
@@ -227,7 +257,8 @@ function Client360({ id }: { id: string }) {
                 { id: "workflows", label: "Workflows", count: openWorkflows || null },
                 { id: "memory", label: "Memory", count: data.memory.length || null },
                 { id: "history", label: "History" },
-                { id: "messages", label: "Messages" },
+                // unread client messages wait on the firm: the warn tone, as on the Messages page
+                { id: "messages", label: "Messages", count: unreadCount, countTone: "amber" },
               ]}
             />
 

@@ -6,11 +6,13 @@ import { BotChip, StatusChip, type BotState } from "@/components/domain";
 import { EmptyLine, Section } from "@/components/fx";
 import { Button, Field, Modal, Select, Textarea } from "@/components/ui";
 import { useToast } from "@/components/providers/portal";
+import { reassignTargets, type TaskWithEligible } from "@/components/employee/workforce/stage-tools";
+import { retriesText } from "@/components/employee/workforce/task-table";
 import { employeeApi } from "@/lib/api";
-import { BOT_ORDER, BOTS } from "@/lib/bots";
+import { BOT_ORDER, BOTS, isBotId } from "@/lib/bots";
 import { dateTime, readableText, timeAgo } from "@/lib/format";
-import { useAction } from "@/lib/hooks";
-import type { Approval, Task, TaskStatus, Workflow, WorkflowStatus } from "@/lib/types";
+import { useAction, useApi } from "@/lib/hooks";
+import type { Approval, Task, TaskStatus, ToolSpec, Workflow, WorkflowStatus, WorkflowType } from "@/lib/types";
 import { newestFirst } from "./helpers";
 
 /** The workflow states the control plane does not redirect in (a failed workflow is retried from its header). */
@@ -34,13 +36,31 @@ const TILE_STATE: Partial<Record<TaskStatus, BotState>> = {
   failed: "blocked",
 };
 
-function RedirectTaskModal({ task, onClose, onDone }: { task: Task; onClose: () => void; onDone: () => Promise<void> | void }) {
+function RedirectTaskModal({
+  task,
+  type,
+  onClose,
+  onDone,
+}: {
+  task: Task;
+  type: WorkflowType;
+  onClose: () => void;
+  onDone: () => Promise<void> | void;
+}) {
   const { toast } = useToast();
   const { busy, run } = useAction();
   const [instruction, setInstruction] = useState("");
   const [bot, setBot] = useState<string>("");
-  const reassigned = bot !== "" && bot !== task.bot;
+  // a step goes only to a bot that holds the tools it needs: the control plane's list on the task, else the registry
+  const serverKnows = Array.isArray((task as TaskWithEligible).eligible_bots);
+  const registry = useApi<ToolSpec[]>(() => employeeApi.tools(), { enabled: !serverKnows, topics: [], pollMs: 0 });
+  const checking = !serverKnows && !registry.data && !registry.error;
+  // null = it could not be told here (the control plane still refuses a bot without the step's tools)
+  const targetIds = reassignTargets(task, type, registry.data, BOT_ORDER);
+  const choices = BOT_ORDER.filter((id) => id !== task.bot && (!targetIds || targetIds.includes(id)));
+  const reassigned = isBotId(bot) && choices.includes(bot);
   const hasInstruction = instruction.trim().length > 0;
+  const currentName = BOTS[task.bot]?.name ?? "the current bot";
   const targetName = BOTS[reassigned ? (bot as keyof typeof BOTS) : task.bot]?.name ?? "the bot";
 
   const submit = async () => {
@@ -90,9 +110,8 @@ function RedirectTaskModal({ task, onClose, onDone }: { task: Task; onClose: () 
           <span>Currently with</span>
           <BotChip bot={task.bot} className="text-ink-2" />
           <StatusChip kind="task" status={task.status} viewer="employee" />
-          <span className="tabular-nums">
-            {task.attempts} {task.attempts === 1 ? "attempt" : "attempts"}
-          </span>
+          {/* attempts counts the tries that made no progress: only worth saying when there was one */}
+          {task.attempts > 0 ? <span className="tabular-nums">{retriesText(task.attempts)}</span> : null}
         </div>
         <Field label="Instruction" hint="Optional. The bot reads this before it tries again; it is recorded on the audit trail.">
           <Textarea
@@ -104,16 +123,35 @@ function RedirectTaskModal({ task, onClose, onDone }: { task: Task; onClose: () 
             onChange={(event) => setInstruction(event.target.value)}
           />
         </Field>
-        <Field label="Reassign to" hint="Optional. Leave as is to keep the same bot. Each bot can only use its own tools.">
-          <Select value={bot} disabled={busy} onChange={(event) => setBot(event.target.value)}>
-            <option value="">Keep with {BOTS[task.bot]?.name ?? "the current bot"}</option>
-            {BOT_ORDER.filter((id) => id !== task.bot).map((id) => (
-              <option key={id} value={id}>
-                {BOTS[id].number} · {BOTS[id].name} ({BOTS[id].role})
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {checking ? (
+          <Field label="Reassign to">
+            <p role="status" className="text-[0.8125rem] leading-5 text-ink-3">
+              Checking which bots hold the tools this step needs…
+            </p>
+          </Field>
+        ) : choices.length > 0 ? (
+          <Field
+            label="Reassign to"
+            hint={
+              targetIds
+                ? "Optional. Only bots that hold the tools this step needs are listed."
+                : "Optional. Only a bot that holds the tools this step needs can take it."
+            }
+          >
+            <Select value={bot} disabled={busy} onChange={(event) => setBot(event.target.value)}>
+              <option value="">Keep with {currentName}</option>
+              {choices.map((id) => (
+                <option key={id} value={id}>
+                  {BOTS[id].number} · {BOTS[id].name} ({BOTS[id].role})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <Field label="Reassign to">
+            <p className="text-[0.8125rem] leading-5 text-ink-2">No other bot holds the tools this step needs, so it stays with {currentName}.</p>
+          </Field>
+        )}
       </div>
     </Modal>
   );
@@ -160,12 +198,15 @@ export function TasksCard({
                   <span aria-hidden="true" className="text-ink-4">
                     ·
                   </span>
-                  <span className="tabular-nums">
-                    {task.attempts} {task.attempts === 1 ? "attempt" : "attempts"}
-                  </span>
-                  <span aria-hidden="true" className="text-ink-4">
-                    ·
-                  </span>
+                  {/* attempts counts the tries that made no progress: a task that went through has none to report */}
+                  {task.attempts > 0 ? (
+                    <>
+                      <span className="tabular-nums">{retriesText(task.attempts)}</span>
+                      <span aria-hidden="true" className="text-ink-4">
+                        ·
+                      </span>
+                    </>
+                  ) : null}
                   <span className="tabular-nums" title={dateTime(task.updated_at)}>
                     {timeAgo(task.updated_at)}
                   </span>
@@ -196,7 +237,7 @@ export function TasksCard({
           ))}
         </ul>
       )}
-      {target ? <RedirectTaskModal task={target} onClose={() => setTarget(null)} onDone={onChanged} /> : null}
+      {target ? <RedirectTaskModal task={target} type={workflow.type} onClose={() => setTarget(null)} onDone={onChanged} /> : null}
     </Section>
   );
 }

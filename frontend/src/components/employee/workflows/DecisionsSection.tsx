@@ -21,7 +21,7 @@ function DecisionHistory({ approvals, defaultOpen }: { approvals: Approval[]; de
           <li key={row.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1.5 py-3.5 first:pt-0 last:pb-0">
             <div className="min-w-0 flex-[1_1_20rem]">
               <div className="flex items-start gap-2.5">
-                <GuardrailBadge klass={row.guardrail_class} compact className="mt-0.5" />
+                <GuardrailBadge klass={row.guardrail_class} kind={row.kind} compact className="mt-0.5" />
                 <p className="min-w-0 text-sm font-medium leading-5 text-ink">{readableText(row.title)}</p>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-[1.625rem] text-xs leading-5 text-ink-3">

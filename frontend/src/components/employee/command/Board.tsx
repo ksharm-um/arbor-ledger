@@ -128,7 +128,9 @@ export function WorkBoard({
   const review = active.filter((wf) => wf.status === "awaiting_employee" && !decided.has(wf.id));
   const running = active.filter((wf) => wf.status === "running" || wf.status === "queued");
   const waiting = active.filter((wf) => wf.status === "awaiting_client");
-  const held = [...blocked, ...waiting];
+  // one card per workflow: a blocked workflow with its decision pending is that decision's card under "Needs you"
+  const stopped = blocked.filter((wf) => !decided.has(wf.id));
+  const held = [...stopped, ...waiting];
   const requests = requestsBeyond(portfolio, waiting);
   const requestCount = requests.reduce((sum, r) => sum + r.count, 0);
   const needsYou = decisions.length + review.length;
@@ -189,7 +191,7 @@ export function WorkBoard({
             </Lane>
             <Lane
               title="Waiting on client / blocked"
-              tone={blocked.length > 0 ? "rose" : "blue"}
+              tone={stopped.length > 0 ? "rose" : "blue"}
               count={held.length + requestCount}
               empty="Nothing is waiting on a client or blocked."
               footer={

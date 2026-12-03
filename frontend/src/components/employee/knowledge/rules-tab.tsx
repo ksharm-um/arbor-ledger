@@ -77,8 +77,9 @@ function TestRunCell({ run }: { run: TestRun | null }) {
   if (total === 0) return <span className="whitespace-nowrap text-xs text-ink-3">No cases</span>;
   return (
     <span className="inline-flex h-5 items-center gap-2">
-      {/* passing is nobody's move, so the bar stays neutral; a failure is said in words, in the danger colour */}
-      <SegmentBar size="xs" total={total} value={run.passed} tone="muted" label="Test run" className="w-12 shrink-0" />
+      {/* passed cases are filled in the ok tone, so a full pass reads at a glance against the empty track; a failure
+          leaves its cell empty and is said in words, in the danger colour */}
+      <SegmentBar size="xs" total={total} value={run.passed} tone="ok" label="Test run" className="w-12 shrink-0" />
       <span className={cn("whitespace-nowrap font-mono text-xs tabular-nums", run.failed > 0 ? "font-medium text-danger-fg" : "text-ink-3")}>
         {run.passed}/{total}
         {run.failed > 0 ? <span className="sr-only"> passed, {run.failed} failed</span> : null}

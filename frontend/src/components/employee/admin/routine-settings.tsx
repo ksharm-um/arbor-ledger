@@ -138,7 +138,8 @@ function RoutineBlock({
     });
 
   return (
-    <section aria-label={`${routine.label} routine`} className="border-t border-line first:border-t-0">
+    // named by the routine alone ("Bill to Pay routine"): the flow in the label is written with ASCII arrows
+    <section aria-label={`${name} routine`} className="border-t border-line first:border-t-0">
       <PanelSubhead
         title={
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">

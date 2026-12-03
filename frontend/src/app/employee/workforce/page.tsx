@@ -126,6 +126,7 @@ export default function WorkforcePage() {
             loaded={!!view}
             systemPaused={systemPaused}
             tasks={tasks.data}
+            approvals={approvals.data}
             handoffs={handoffs.data}
             onOpen={openById}
             footer={view ? <DriverStrip ai={view.ai} /> : null}
@@ -215,6 +216,7 @@ export default function WorkforcePage() {
       <RedirectModal
         task={redirecting}
         bots={bots}
+        tools={tools.data}
         onClose={() => setRedirecting(null)}
         onDone={() => {
           setDetailVersion((n) => n + 1);

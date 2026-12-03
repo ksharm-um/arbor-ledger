@@ -98,6 +98,7 @@ export default function WorkflowDetailPage() {
             doc={data.document}
             bill={data.bill}
             vendor={data.vendor}
+            accounts={accounts.data}
             collapsed={docInPackage}
             flagsShown={pendingMine.length > 0}
           />
@@ -108,7 +109,9 @@ export default function WorkflowDetailPage() {
             bill={data.bill}
             collapsed={entryInPackage}
           />
-          {data.close ? <CloseCard key={closeInPackage ? "close-folded" : "close-open"} close={data.close} collapsed={closeInPackage} /> : null}
+          {data.close ? (
+            <CloseCard key={closeInPackage ? "close-folded" : "close-open"} close={data.close} collapsed={closeInPackage} workflow={workflow} />
+          ) : null}
           {data.rule ? <RuleCard key={ruleInPackage ? "rule-folded" : "rule-open"} rule={data.rule} collapsed={ruleInPackage} /> : null}
         </div>
 

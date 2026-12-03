@@ -14,8 +14,8 @@ import { MonoValue, SettingRow, useConfirmedAction } from "./shared";
 
 function ResetRow() {
   const confirmed = useConfirmedAction();
+  const { user, refreshMeta, switchUser } = usePortal();
   const [open, setOpen] = useState(false);
-  const [reloading, setReloading] = useState(false);
 
   return (
     <SettingRow label="Reset demo data" description="Start the walkthrough again from a clean, known state.">
@@ -24,14 +24,9 @@ function ResetRow() {
         are removed, in both portals.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button variant="secondary" icon={<RotateCcw />} loading={reloading} onClick={() => setOpen(true)}>
+        <Button variant="secondary" icon={<RotateCcw />} onClick={() => setOpen(true)}>
           Reset demo data
         </Button>
-        {reloading ? (
-          <span className="text-xs leading-5 text-ink-3" role="status">
-            Demo data restored. Reloading…
-          </span>
-        ) : null}
       </div>
 
       <ConfirmDialog
@@ -43,9 +38,12 @@ function ResetRow() {
         confirmLabel="Reset demo data"
         onConfirm={async () => {
           await confirmed(() => employeeApi.resetDemo(), "Demo data restored");
-          setReloading(true);
-          // let the toast land, then reload so every view starts from the restored dataset
-          window.setTimeout(() => window.location.reload(), 900);
+          // No reload (the toast stays): the shell re-reads the AI mode and the pause, and signing in again as the same
+          // person tells every data view on the page to read the restored dataset, as the live update does.
+          refreshMeta();
+          void switchUser(user.id).catch(() => {
+            /* the views still refresh on the live update the reset sends */
+          });
         }}
       />
     </SettingRow>

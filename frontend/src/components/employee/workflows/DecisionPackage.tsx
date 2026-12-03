@@ -67,7 +67,7 @@ export function DecisionPackage({
       <header className="px-5 pb-6 pt-5">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-2.5 text-[0.8125rem] leading-5">
-            <GuardrailBadge klass={klass} className="shrink-0" />
+            <GuardrailBadge klass={klass} kind={approval.kind} className="shrink-0" />
             {policy ? (
               <>
                 <span aria-hidden="true" className="text-ink-4">

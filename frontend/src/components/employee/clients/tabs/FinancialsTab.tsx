@@ -129,7 +129,7 @@ function PnlReport({ clientId, period, onDrill }: { clientId: string; period: st
         { label: "Revenue", value: <Money value={pnl.total_revenue} />, mono: true },
         { label: "Gross profit", value: <Money value={pnl.gross_profit} />, mono: true },
         { label: "Gross margin", value: pct(pnl.gross_margin), mono: true },
-        { label: "Net income", value: <Money value={pnl.net_income} colored />, mono: true },
+        { label: "Net income", value: <Money value={pnl.net_income} />, mono: true },
       ]}
     >
       {(pnl) => <PnLTable pnl={pnl} onLineClick={(line) => onDrill(line.code)} />}
@@ -184,7 +184,7 @@ function CashFlowReport({ clientId, period }: { clientId: string; period: string
       ]}
       figures={(cf) => [
         { label: "Opening cash", value: <Money value={cf.opening_cash} />, mono: true },
-        { label: "Net change", value: <Money value={cf.net_change} colored />, mono: true },
+        { label: "Net change", value: <Money value={cf.net_change} />, mono: true },
         { label: "Closing cash", value: <Money value={cf.closing_cash} />, mono: true },
         { label: "Period", value: cf.label },
       ]}

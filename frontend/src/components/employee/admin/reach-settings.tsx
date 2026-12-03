@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { StatusText } from "@/components/domain";
 import { Panel, Section } from "@/components/fx";
 import { Input, LinkButton } from "@/components/ui";
+import { API_BASE } from "@/lib/api";
 import type { IntegrationStatus } from "@/lib/types";
 import { SaveButton, SettingRow, describedBy, isHttpUrl, useIntegrationSave } from "./shared";
 
@@ -12,15 +13,40 @@ function Mono({ children }: { children: ReactNode }) {
   return <code className="font-mono text-xs tracking-[-0.01em] text-ink-2">{children}</code>;
 }
 
-/** The address Grok Bot uses to reach this app from the internet. */
+/**
+ * The backend's own address on this Mac ("http://127.0.0.1:8000"): the origin of the local runner URL the backend
+ * reports, which is built on the port it really listens on. Falls back to the address this browser calls.
+ */
+function localBase(status: IntegrationStatus): string {
+  try {
+    return new URL(status.local_runner_url).origin;
+  } catch {
+    return API_BASE;
+  }
+}
+
+/** "http://127.0.0.1:8000" -> "127.0.0.1" */
+function hostOf(base: string): string {
+  try {
+    return new URL(base).hostname;
+  } catch {
+    return base;
+  }
+}
+
+/**
+ * The address Grok Bot calls back on. Grok Bot runs the routines on this Mac and calls the backend at its local
+ * address, so nothing has to be set; a public URL (a tunnel) is only for a bot that calls from another machine.
+ */
 export function ReachSettings({ status, onSaved }: { status: IntegrationStatus; onSaved: (next: IntegrationStatus) => void }) {
   const { busy, save } = useIntegrationSave(onSaved);
   const inputId = useId();
   const saved = status.public_base_url ?? "";
   const [draft, setDraft] = useState<string | null>(null);
+  const local = localBase(status);
 
   const value = (draft ?? saved).trim().replace(/\/+$/, "");
-  const error = draft !== null && value.length > 0 && !isHttpUrl(value) ? "Enter a full URL starting with https://" : null;
+  const error = draft !== null && value.length > 0 && !isHttpUrl(value) ? "Enter a full http:// or https:// URL" : null;
   const changed = draft !== null && value !== saved.replace(/\/+$/, "");
   const canSave = changed && !error;
 
@@ -39,7 +65,8 @@ export function ReachSettings({ status, onSaved }: { status: IntegrationStatus; 
         status.public_base_url ? (
           <StatusText tone="emerald">Public URL set</StatusText>
         ) : (
-          <StatusText tone="amber">Local only</StatusText>
+          // the supported local setup, not a warning: nobody has anything to do
+          <StatusText tone="slate">Local ({hostOf(local)})</StatusText>
         )
       }
     >
@@ -49,7 +76,12 @@ export function ReachSettings({ status, onSaved }: { status: IntegrationStatus; 
             label="Public base URL"
             control={inputId}
             error={error}
-            description="Grok Bot calls back over the internet, so the backend needs a public address. The call-back URLs above are built on it."
+            description={
+              <>
+                Optional. Leave it empty when Grok Bot runs the routines on this Mac: it calls the URLs above (<Mono>{local}</Mono>)
+                directly. Set a public https URL (a tunnel) only when a bot has to call from another machine.
+              </>
+            }
           >
             <div className="flex flex-wrap items-center gap-2">
               <Input
@@ -69,8 +101,8 @@ export function ReachSettings({ status, onSaved }: { status: IntegrationStatus; 
               <SaveButton dirty={canSave} loading={busy} />
             </div>
             <p id={`${inputId}-hint`} className="mt-2 text-xs leading-5 text-ink-3">
-              Expose the backend with a tunnel, e.g. <Mono>cloudflared tunnel --url http://localhost:8000</Mono>, and paste the https URL
-              here.
+              Only for a bot on another machine: expose the backend with a tunnel, e.g. <Mono>cloudflared tunnel --url {local}</Mono>, and
+              paste the https URL here.
             </p>
           </SettingRow>
         </form>
@@ -98,8 +130,12 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-/** The five steps to connect Grok Bot, kept beside the settings they refer to. */
-export function SetupGuide() {
+/**
+ * The five steps to connect Grok Bot, kept beside the settings they refer to. Arbor Chief of Staff runs every stage on
+ * this Mac (it is the one Bot that can reach the backend), acting as the bot each brief names.
+ */
+export function SetupGuide({ status }: { status?: IntegrationStatus }) {
+  const local = status ? localBase(status) : API_BASE;
   return (
     <Section title="Setup guide" description="Connecting Grok Bot takes five steps.">
       <ol>
@@ -107,8 +143,10 @@ export function SetupGuide() {
           Create the seven bots in Grok Bot from the templates in <Mono>/bots</Mono> (one markdown file per bot). Paste each file as that
           bot&apos;s instructions.
         </Step>
-        <Step n={2} title="Give them the tools">
-          Attach the MCP server URL to each bot, or give the bot the tools URL and the bot token to send as a bearer token.
+        <Step n={2} title="Give Chief of Staff the tools">
+          Arbor Chief of Staff runs every stage on this Mac, acting as the bot each brief names. In <Mono>~/.arbor/env</Mono>, save the
+          bot token and <Mono>ARBOR_BASE_URL</Mono> set to <Mono>{local}</Mono>. The other six bots keep the role instructions; they run
+          elsewhere and cannot reach this Mac.
         </Step>
         <Step n={3} title="Create the two webhook routines">
           One for Bill to Pay and one for Month-end Close, using the routine prompts in <Mono>/bots</Mono>.

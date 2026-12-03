@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import { Marker, resolveBot } from "@/components/domain";
 import { EmptyState, Input } from "@/components/ui";
-import { toDate } from "@/lib/format";
+import { demoNow, toDate } from "@/lib/format";
 import type { Message, MessageThread } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +14,7 @@ const DAY_MS = 86_400_000;
  * When the last message was written, as short as a list allows: the time today, the weekday within the last week,
  * the month and day this year, and the year only for an older year ("2:32 PM", "Fri", "Nov 17", "Nov 17, 2025").
  */
-export function listStamp(iso: string, now: Date = new Date()): string {
+export function listStamp(iso: string, now: Date = demoNow()): string {
   const d = toDate(iso);
   if (!d) return "";
   const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();

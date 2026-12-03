@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { StatusChip } from "@/components/domain";
 import { PaymentCard, RefText, type PaymentStatus } from "@/components/fx";
 import { dateTime, readableText } from "@/lib/format";
-import type { BillStatus, JournalEntry, WorkflowDetail } from "@/lib/types";
+import type { BillStatus, JournalEntry, Rule, WorkflowDetail } from "@/lib/types";
 import { AP_ACCOUNT, newestFirst, paymentMethod } from "./helpers";
 import { SECTION_IDS, scrollToSection } from "./parts";
 
@@ -73,6 +73,30 @@ function ShowEntries() {
     >
       Show the entries
     </button>
+  );
+}
+
+/**
+ * What the workflow taught the bots. Only a published rule is "Learned": a rule that was rejected or rolled back is
+ * "Not learned", and one still waiting on its approval is "Proposed". The status beside it and the learn step's note
+ * say why.
+ */
+function LearnedRow({ rule, note }: { rule: Rule | null; note: string | null }) {
+  const label = !rule || rule.status === "published" ? "Learned" : rule.status === "rejected" || rule.status === "rolled_back" ? "Not learned" : "Proposed";
+  return (
+    <Row label={label} note={note}>
+      {rule ? (
+        <>
+          <span className="min-w-0">{readableText(rule.title)}</span>
+          <RefText onClick={() => scrollToSection(SECTION_IDS.rule)} title="Show this rule on the page">
+            {rule.id}
+          </RefText>
+          <StatusChip kind="rule" status={rule.status} />
+        </>
+      ) : (
+        <span className="text-ink-3">No new rule</span>
+      )}
+    </Row>
   );
 }
 
@@ -169,19 +193,7 @@ export function Outcome({ data }: { data: WorkflowDetail }) {
                 <span className="text-ink-3">No payment was made</span>
               )}
             </Row>
-            <Row label="Learned" note={stepNote("learn")}>
-              {rule ? (
-                <>
-                  <span className="min-w-0">{readableText(rule.title)}</span>
-                  <RefText onClick={() => scrollToSection(SECTION_IDS.rule)} title="Show this rule on the page">
-                    {rule.id}
-                  </RefText>
-                  <StatusChip kind="rule" status={rule.status} />
-                </>
-              ) : (
-                <span className="text-ink-3">No new rule</span>
-              )}
-            </Row>
+            <LearnedRow rule={rule} note={stepNote("learn")} />
           </dl>
         </div>
       </section>
@@ -220,19 +232,7 @@ export function Outcome({ data }: { data: WorkflowDetail }) {
           <Row label="Published" note={stepNote("publish")}>
             {close.published_at ? <span>{dateTime(close.published_at)}</span> : <span className="text-ink-3">Not published</span>}
           </Row>
-          <Row label="Learned" note={stepNote("learn")}>
-            {rule ? (
-              <>
-                <span className="min-w-0">{readableText(rule.title)}</span>
-                <RefText onClick={() => scrollToSection(SECTION_IDS.rule)} title="Show this rule on the page">
-                  {rule.id}
-                </RefText>
-                <StatusChip kind="rule" status={rule.status} />
-              </>
-            ) : (
-              <span className="text-ink-3">No new rule</span>
-            )}
-          </Row>
+          <LearnedRow rule={rule} note={stepNote("learn")} />
         </dl>
       </section>
     );

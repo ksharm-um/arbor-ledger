@@ -67,7 +67,7 @@ export function DecisionRow({
     <li className="flex flex-col gap-3 px-4 py-3.5 sm:px-5 @2xl:flex-row @2xl:items-center @2xl:gap-6">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs leading-5 text-ink-3">
-          <GuardrailBadge klass={a.guardrail_class} className="text-xs text-ink-2" />
+          <GuardrailBadge klass={a.guardrail_class} kind={a.kind} className="text-xs text-ink-2" />
           <Dot />
           <span>{titleCase(a.kind)}</span>
           {waitingOnClient ? <StatusText tone="blue">Waiting on client</StatusText> : null}
@@ -124,7 +124,7 @@ export function DecisionCard({ approval }: { approval: Approval }) {
       {/* these two lines wrap at a gap, never at a separator, so no dot is left hanging at a line end */}
       <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs leading-5 text-ink-3">
         <span className="inline-flex min-w-0 items-center gap-2">
-          <GuardrailBadge klass={a.guardrail_class} compact />
+          <GuardrailBadge klass={a.guardrail_class} kind={a.kind} compact />
           {titleCase(a.kind)}
         </span>
         {policies ? <span className="font-mono text-[0.6875rem] tracking-tight">{policies}</span> : null}

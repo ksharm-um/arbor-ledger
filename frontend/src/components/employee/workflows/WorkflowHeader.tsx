@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, Ban, ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, Ban, ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "lucide-react";
 import { ActorChip, DriverBadge, Marker, Money, StatusChip } from "@/components/domain";
 import { BotFlow, flowFromWorkflow, WhoseMove, WorkingRow } from "@/components/fx";
-import { Button, ConfirmDialog, IconButton, ProgressBar } from "@/components/ui";
-import { useToast } from "@/components/providers/portal";
+import { Button, ConfirmDialog, IconButton, LinkButton, ProgressBar } from "@/components/ui";
+import { usePortal, useToast } from "@/components/providers/portal";
 import { employeeApi } from "@/lib/api";
-import { isBotId } from "@/lib/bots";
-import { cn, dateTime, readableText, timeAgo } from "@/lib/format";
-import { useAction } from "@/lib/hooks";
-import type { Approval, Task, Workflow } from "@/lib/types";
+import { BOTS, isBotId } from "@/lib/bots";
+import { cn, dateTime, demoNow, readableText, timeAgo } from "@/lib/format";
+import { useAction, useApi } from "@/lib/hooks";
+import type { Approval, BotId, Task, Workflow } from "@/lib/types";
 import { canCancel, canRetry, stepProgress, waitedFor } from "./helpers";
 import { SECTION_IDS, scrollToSection } from "./parts";
 
@@ -38,9 +38,9 @@ function Dot() {
 
 /** The current time, refreshed on an interval, for "waiting for 4 min". */
 function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => demoNow().getTime());
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
+    const timer = window.setInterval(() => setNow(demoNow().getTime()), intervalMs);
     return () => window.clearInterval(timer);
   }, [intervalMs]);
   return now;
@@ -175,11 +175,22 @@ function NowLine({
   onRetry: () => void;
 }) {
   const now = useNow(30_000);
+  const portal = usePortal();
   const steps = workflow.steps ?? [];
   const { total, current } = stepProgress(steps);
   const step = current >= 0 ? steps[current] : null;
   const waited = waitedFor(step?.started_at ?? workflow.updated_at, now);
   const status = workflow.status;
+
+  // A paused workflow waits on a paused bot (or the emergency pause): resuming that bot in AI Workforce puts the
+  // workflow back in flight on its own. The roster says whether the pause is still on.
+  const paused = status === "paused";
+  const stageTask = paused ? (tasks.find((row) => row.stage === workflow.stage) ?? null) : null;
+  const pausedBot: BotId | null = stageTask && isBotId(stageTask.bot) ? stageTask.bot : step && isBotId(step.actor) ? step.actor : null;
+  const fleet = useApi(() => employeeApi.workforce(), { enabled: paused, topics: ["bots", "admin"], pollMs: 0 });
+  const systemPaused = fleet.data?.system_paused ?? portal.meta.system_paused;
+  // until the roster has loaded, the pause that stopped the workflow is taken to be on
+  const pauseOn = systemPaused || !fleet.data || !pausedBot || (fleet.data.bots.find((bot) => bot.id === pausedBot)?.paused ?? false);
 
   const retryButton = (label: string) => (
     <Button size="sm" variant="secondary" icon={<RotateCcw />} loading={retryBusy} onClick={onRetry}>
@@ -236,12 +247,31 @@ function NowLine({
     action = retryable ? retryButton(retryLabel) : null;
   } else if (status === "paused") {
     stop = "warn";
+    const name = pausedBot ? BOTS[pausedBot].name : null;
     content = notice(
       stop,
       "This workflow is paused",
-      "No bot will pick it up until it is resumed. If the whole system is paused, resume the bots in AI Workforce first.",
+      !pauseOn
+        ? "No bot will pick it up until it is resumed."
+        : systemPaused
+          ? "The emergency pause is on, so no bot starts new work. Resume all bots in AI Workforce and this workflow continues on its own."
+          : name
+            ? `${name} is paused in AI Workforce, so no bot picks up this step. Resume ${name} there and this workflow continues on its own.`
+            : "Its bot is paused in AI Workforce. Resume that bot there and this workflow continues on its own.",
     );
-    action = retryable ? retryButton("Resume") : null;
+    // while the pause is on, Resume here is refused: the way on is to resume the bot (its inspector opens from the link)
+    action = pauseOn ? (
+      <LinkButton
+        size="sm"
+        variant="secondary"
+        iconRight={<ArrowRight />}
+        href={pausedBot && !systemPaused ? `/employee/workforce#${pausedBot}` : "/employee/workforce"}
+      >
+        Open AI Workforce
+      </LinkButton>
+    ) : retryable ? (
+      retryButton("Resume")
+    ) : null;
   } else if (status === "running") {
     const task = tasks.find((row) => row.status === "running") ?? null;
     const bot = step && isBotId(step.actor) ? step.actor : (task?.bot ?? undefined);

@@ -81,7 +81,7 @@ export function IntegrationsTab() {
         <ReachSettings status={data} onSaved={onSaved} />
       </div>
       <aside aria-label="Setup guide" className="min-w-0 @5xl:sticky @5xl:top-6">
-        <SetupGuide />
+        <SetupGuide status={data} />
       </aside>
     </div>
   );

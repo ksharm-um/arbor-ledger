@@ -56,7 +56,7 @@ function AskStrip({ approval, waiting = false }: { approval: Approval; waiting?:
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
       <div className="flex min-w-0 flex-1 items-center gap-2.5 text-[0.8125rem] leading-5">
-        <GuardrailBadge klass={approval.guardrail_class} className="shrink-0" />
+        <GuardrailBadge klass={approval.guardrail_class} kind={approval.kind} className="shrink-0" />
         {approval.policy ? (
           <>
             <span aria-hidden="true" className="text-ink-4">
@@ -84,8 +84,12 @@ function AskTitle({ approval, headingId }: { approval: Approval; headingId: stri
         <span>Requested by</span>
         <BotChip bot={approval.requested_by} />
         <span className="tabular-nums" title={dateTime(approval.requested_at)}>
-          {timeAgo(approval.requested_at)} from {approval.client_name}
+          {timeAgo(approval.requested_at)}
         </span>
+        <span aria-hidden="true" className="text-ink-4">
+          ·
+        </span>
+        <span>Sent to {approval.client_name}</span>
         <span aria-hidden="true" className="text-ink-4">
           ·
         </span>

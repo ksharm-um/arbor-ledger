@@ -3,11 +3,20 @@
 import { useState } from "react";
 import { BadgeCheck, Phone, X } from "lucide-react";
 import { Money, StatusText } from "@/components/domain";
-import { Button, ConfirmDialog, CopyButton } from "@/components/ui";
+import { Button, ConfirmDialog, CopyButton, Field, Input } from "@/components/ui";
 import { cn, dateLong, readableText } from "@/lib/format";
-import { payloadLast4, payloadText } from "./helpers";
+import type { DecisionInput } from "@/lib/types";
+import { hasInjection, payloadLast4, payloadText } from "./helpers";
 import { EvidenceList, ExactAction, Impact, Policy, Recommendation } from "./package-parts";
 import { BankEnding, DecisionBar, DocumentFlags, SectionLabel, type ControlProps } from "./parts";
+
+/**
+ * The decision with the account the employee verified by phone: the control plane compares its last four digits with
+ * the account on the invoice and refuses a mismatch, saying both endings.
+ */
+type VerifiedDecision = DecisionInput & { verified_last4: string };
+
+const FOUR_DIGITS = /^\d{4}$/;
 
 /**
  * Class D block: the bank details on an invoice differ from the vendor file. A human must call the vendor on the
@@ -27,8 +36,12 @@ export function BankChangeVerification({ approval, context, detail, decision }: 
   const differs = !!onFile && !!onInvoice && onFile !== onInvoice;
   const invoiceNumber = bill?.invoice_number ?? doc?.extracted?.invoice_number ?? null;
   const amount = bill?.amount ?? approval.amount ?? doc?.extracted?.total ?? null;
+  // instructions in the document send the entry to an employee review (POL-B5) before the client is asked to authorize
+  const reviewFirst = hasInjection(doc);
 
   const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
+  /** the last four digits of the account the vendor confirmed on the phone */
+  const [verified, setVerified] = useState("");
 
   return (
     <>
@@ -119,8 +132,8 @@ export function BankChangeVerification({ approval, context, detail, decision }: 
                 Call {vendorName} on the number already on file{phone ? <>, <span className="font-mono text-[0.8125rem] text-ink">{phone}</span></> : null}. Never use a
                 number from the invoice or an email.
               </>,
-              <>Confirm the change with a known contact.</>,
-              <>Record who you spoke with, and when, in the confirmation. Bots cannot clear this block.</>,
+              <>Confirm the change with a known contact, and ask for the last 4 digits of the new account.</>,
+              <>Enter those 4 digits and who you spoke with, and when, in the confirmation. Bots cannot clear this block.</>,
             ].map((step, index) => (
               <li key={index} className="flex gap-3">
                 <span aria-hidden="true" className="w-4 shrink-0 font-mono text-xs leading-6 text-ink-3">
@@ -147,7 +160,15 @@ export function BankChangeVerification({ approval, context, detail, decision }: 
         hint="Either decision is recorded with your note on the audit trail. Bots cannot clear this block."
         primary={
           allowed.includes("approve") ? (
-            <Button icon={<BadgeCheck />} disabled={decision.busy} loading={decision.busyKey === "approve"} onClick={() => setDialog("approve")}>
+            <Button
+              icon={<BadgeCheck />}
+              disabled={decision.busy}
+              loading={decision.busyKey === "approve"}
+              onClick={() => {
+                setVerified("");
+                setDialog("approve");
+              }}
+            >
               Update bank details
             </Button>
           ) : null
@@ -165,18 +186,48 @@ export function BankChangeVerification({ approval, context, detail, decision }: 
         onClose={() => setDialog(null)}
         title="Confirm the bank change was verified by phone"
         description={
-          <>
-            The vendor file for {vendorName} is updated to the account ending{" "}
-            <span className="font-mono font-medium text-ink">{onInvoice ?? "shown on the invoice"}</span> and the workflow resumes toward client
-            authorization.
-          </>
+          reviewFirst ? (
+            <>
+              The vendor file for {vendorName} is updated to the account ending{" "}
+              <span className="font-mono font-medium text-ink">{onInvoice ?? "shown on the invoice"}</span>. Instructions were found in
+              the document, so the entry then comes to you for review before the client authorizes the payment.
+            </>
+          ) : (
+            <>
+              The vendor file for {vendorName} is updated to the account ending{" "}
+              <span className="font-mono font-medium text-ink">{onInvoice ?? "shown on the invoice"}</span> and the workflow resumes toward
+              client authorization.
+            </>
+          )
         }
         confirmLabel="Update bank details"
         noteLabel="Who did you speak with, and when?"
         notePlaceholder="e.g. Spoke with Dana in accounts receivable at 2:15 PM on the number on file."
         noteRequired
-        onConfirm={(note) => decision.submit("approve", { decision: "approve", note })}
-      />
+        onConfirm={(note) => {
+          if (!FOUR_DIGITS.test(verified)) throw new Error("Enter the last 4 digits of the account the vendor confirmed.");
+          const input: VerifiedDecision = { decision: "approve", note, verified_last4: verified };
+          return decision.submit("approve", input, undefined, { reviewFirst });
+        }}
+      >
+        <Field
+          label="Last 4 digits of the account the vendor confirmed"
+          required
+          hint="Exactly 4 digits, as the vendor gave them on the phone. They are checked against the account on the invoice."
+        >
+          <Input
+            value={verified}
+            onChange={(event) => setVerified(event.target.value.replace(/\D/g, "").slice(0, 4))}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={4}
+            pattern="[0-9]{4}"
+            spellCheck={false}
+            data-autofocus=""
+            className="w-28 font-mono tabular-nums tracking-[0.08em]"
+          />
+        </Field>
+      </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "reject"}
         onClose={() => setDialog(null)}

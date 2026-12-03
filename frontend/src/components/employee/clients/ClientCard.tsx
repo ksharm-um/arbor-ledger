@@ -82,7 +82,8 @@ export function ClientCard({ row }: { row: PortfolioRow }) {
         <p className="mt-3 flex flex-wrap gap-x-3 gap-y-0.5 text-xs leading-5 text-ink-3">
           {row.ar_overdue > 0 ? (
             <span>
-              Overdue AR <Money value={row.ar_overdue} className="font-mono tracking-tight text-danger-fg" />
+              {/* overdue receivables are the client's to chase: the client's colour, as in both portals */}
+              Overdue AR <Money value={row.ar_overdue} className="font-mono tracking-tight text-info-fg" />
             </span>
           ) : null}
           {row.ap_due_7d > 0 ? (

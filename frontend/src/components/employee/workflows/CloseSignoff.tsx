@@ -67,7 +67,7 @@ export function CloseSignoff({ approval, context, detail, decision }: ControlPro
               <Recommendation approval={approval} />
             </div>
 
-            <ReconciliationCard rec={close.reconciliation} bare />
+            <ReconciliationCard status={close.status} rec={close.reconciliation} bare />
 
             <div className="grid gap-x-10 gap-y-9 @2xl:grid-cols-2">
               <div className="min-w-0">

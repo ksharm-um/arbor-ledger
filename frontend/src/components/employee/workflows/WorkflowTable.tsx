@@ -14,6 +14,18 @@ function href(workflow: Workflow): string {
   return `/employee/workflows/${encodeURIComponent(workflow.id)}`;
 }
 
+/** A title's closing amount: " - $4,024.00" (also with an en dash, an em dash or a middle dot). */
+const TRAILING_AMOUNT = /\s+[-–—·]\s+-?\$\d[\d,]*(?:\.\d+)?\s*$/;
+
+/**
+ * The title for the table, where the Amount column carries the amount: "Mitten Coffee Importers - MC-5582" instead of a
+ * title cut off mid-figure ("… - $4,0…"), which reads like a wrong amount. Titles without an amount stay as they are.
+ */
+function tableTitle(workflow: Workflow): string {
+  const title = readableText(workflow.title);
+  return workflow.amount !== null && workflow.amount !== undefined ? title.replace(TRAILING_AMOUNT, "") || title : title;
+}
+
 /**
  * Where the workflow is: a segment per step in the colour of whose move it is, the stage and its place. A finished
  * workflow is a full bar in a lighter neutral and says "Done", so it never reads like one that has not started.
@@ -98,7 +110,7 @@ export function WorkflowTable({ workflows }: { workflows: Workflow[] }) {
                     title={readableText(workflow.title)}
                     className="block truncate rounded-[3px] font-medium text-ink decoration-ink-4 underline-offset-[3px] hover:underline"
                   >
-                    {readableText(workflow.title)}
+                    {tableTitle(workflow)}
                   </Link>
                   <Meta workflow={workflow} className="mt-0.5 @[69rem]:hidden" />
                   {workflow.error ? (

@@ -4,11 +4,22 @@ import { useMemo, useState } from "react";
 import { CalendarCheck } from "lucide-react";
 import { Button, Callout, ErrorState, Field, KeyValue, LinkButton, LoadingBlock, Modal, Select } from "@/components/ui";
 import { StatusChip, statusInfo } from "@/components/domain";
+import { usePortal } from "@/components/providers/portal";
 import { employeeApi } from "@/lib/api";
 import { periodLabel } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import type { PortfolioRow } from "@/lib/types";
+import type { Driver, PortfolioRow } from "@/lib/types";
 import { clientHref, useStartClose } from "./helpers";
+
+/**
+ * Who runs the close, in the words of the AI mode that is on: the portal never says a Grok Bot routine does work the
+ * in-app runner or the Simulation does.
+ */
+const CLOSE_RUNNER: Record<Driver, string> = {
+  native: "Arbor Ledger sends the month-end close webhook to the Grok Bot routine.",
+  api: "Arbor Ledger starts the close in the app, and each bot runs as a Grok agent on the Grok API.",
+  sim: "Arbor Ledger starts the close in the app, and the Simulation plays the bots.",
+};
 
 /**
  * "Start month-end close": pick a client, confirm the period, fire the close routine. Every way of starting a close
@@ -44,6 +55,8 @@ function StartCloseDialog({
   defaultClientId: string | null;
 }) {
   const { start, busy } = useStartClose();
+  const { meta } = usePortal();
+  const runner = CLOSE_RUNNER[meta.ai.driver] ?? CLOSE_RUNNER.sim;
   const clients = useApi(() => employeeApi.clients(), { topics: [], pollMs: 0, enabled: !portfolio });
   const rows = useMemo(() => portfolio ?? clients.data ?? [], [portfolio, clients.data]);
   const [picked, setPicked] = useState<string | null>(defaultClientId);
@@ -122,9 +135,9 @@ function StartCloseDialog({
             <div>
               <p className="ui-label">What happens next</p>
               <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
-                Arbor Ledger sends the month-end close webhook to the Grok Bot routine. Chief of Staff plans the work,
-                Accounting reconciles the bank feed and proposes adjusting entries, and the Controller bot prepares a
-                decision package. Nothing posts and the period does not lock until you sign off.
+                {runner} Chief of Staff plans the work, Accounting reconciles the bank feed and proposes adjusting
+                entries, and the Controller bot prepares a decision package. Nothing posts and the period does not lock
+                until you sign off.
               </p>
             </div>
           ) : null}
