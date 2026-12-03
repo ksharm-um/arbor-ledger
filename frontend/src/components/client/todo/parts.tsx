@@ -13,7 +13,7 @@ import {
   Store,
   type LucideIcon,
 } from "lucide-react";
-import { Callout } from "@/components/ui";
+import { Callout, Disclosure } from "@/components/ui";
 import { Money, StatusChip } from "@/components/domain";
 import { Panel } from "@/components/fx";
 import { dateAbsolute, dateTime } from "@/lib/format";
@@ -91,11 +91,10 @@ export function DetailSection({
  * enough, and under it when it is not.
  */
 export function DecisionGrid({ main, aside }: { main: ReactNode; aside?: ReactNode }) {
-  if (!aside) return <div className="min-w-0 max-w-[36rem]">{main}</div>;
   return (
-    <div className="grid items-start gap-8 @2xl/detail:grid-cols-[minmax(0,1fr)_17rem] @2xl/detail:gap-9">
-      <div className="min-w-0">{main}</div>
-      <div className="min-w-0 space-y-7">{aside}</div>
+    <div className="space-y-5">
+      {main}
+      {aside ? <Disclosure>{aside}</Disclosure> : null}
     </div>
   );
 }

@@ -28,8 +28,8 @@ export default function FirmAdminPage() {
         badge either: Integrations opens on the driver running bot work now, and the sidebar names it on every page.
       */}
       <PageHeader
-        title="Firm admin"
-        subtitle="Connect Grok, control the demo, review the audit trail and see who is on the team."
+        title="Settings"
+        subtitle="Manage integrations, demo data and your team."
         actions={
           meta.system_paused ? (
             <StatusText tone="rose" className="font-medium text-danger-fg">
@@ -38,7 +38,7 @@ export default function FirmAdminPage() {
           ) : undefined
         }
       />
-      <Tabs tabs={TABS} value={tab} onChange={setHash} label="Firm admin sections" />
+      <Tabs tabs={TABS} value={tab} onChange={setHash} label="Settings sections" />
       <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label} className="pt-6 sm:pt-8">
         {tab === "integrations" ? <IntegrationsTab /> : null}
         {tab === "demo" ? <DemoControlsTab /> : null}

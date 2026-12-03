@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/ui";
 import { useMemo, useState } from "react";
 import { ListChecks } from "lucide-react";
 import { LinkButton, PageHeader } from "@/components/ui";
@@ -108,7 +109,7 @@ export default function DocumentsPage() {
     <>
       <PageHeader
         title="Documents"
-        subtitle="Send us invoices, receipts and statements, then watch each one get read, booked and checked. Open any document to see exactly what was done with it."
+        subtitle="Send an invoice, receipt or statement and follow its progress."
         actions={
           <>
             <LinkButton href="/client/todo" variant="secondary" icon={<ListChecks />}>
@@ -122,8 +123,9 @@ export default function DocumentsPage() {
       <RevealGroup className="space-y-10 sm:space-y-12">
         <UploadArea onFile={sendFile} uploading={upload.busy} disabled={sample.busy} reading={reading} />
 
-        <PipelineLegend />
 
+
+        <Disclosure title="Try a sample invoice">
         <SampleInvoices
           samples={samples.data}
           loading={samples.loading}
@@ -137,6 +139,7 @@ export default function DocumentsPage() {
           onView={openDoc}
         />
 
+        </Disclosure>
         <DocumentsTable
           docs={docs.data}
           views={views}
@@ -146,6 +149,7 @@ export default function DocumentsPage() {
           selectedId={openId}
           onOpen={openDoc}
         />
+        <Disclosure title="How document review works"><PipelineLegend /></Disclosure>
       </RevealGroup>
 
       <DocumentDrawer docId={openId} seed={liveSeed} docs={docs.data ?? []} onClose={closeDrawer} />

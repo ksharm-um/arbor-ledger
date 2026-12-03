@@ -26,7 +26,7 @@ const DESTINATIONS = [
 
 export default function NotFound() {
   return (
-    <ThemeScope theme="console" root className="flex min-h-dvh w-full flex-col bg-canvas text-ink">
+    <ThemeScope theme="workspace" root className="flex min-h-dvh w-full flex-col bg-canvas text-ink">
       <header className="mx-auto w-full max-w-xl px-5 pt-5 sm:px-8 sm:pt-7">
         {/* a 40px-tall hit area around the 22px mark */}
         <Link href="/" aria-label="Arbor Ledger home" className="-mx-1.5 inline-flex h-10 items-center rounded-[var(--r-ctl)] px-1.5">

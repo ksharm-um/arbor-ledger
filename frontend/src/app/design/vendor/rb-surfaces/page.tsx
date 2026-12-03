@@ -49,7 +49,7 @@ const BOT_CARDS = [
 
 function BotCards({ theme }: { theme: ThemeName }) {
   return (
-    <div className="grid grid-cols-3 gap-3">
+    <div className="grid gap-3 sm:grid-cols-3">
       {BOT_CARDS.map((bot) => (
         <SpotlightCard key={bot.number} data-demo={`${theme}-spot-${bot.number}`} className="flex min-h-36 flex-col">
           <div className="flex items-center justify-between">
@@ -106,7 +106,7 @@ const THUMBS = [
 
 function Thumbnails({ theme }: { theme: ThemeName }) {
   return (
-    <div className="flex gap-3">
+    <div className="flex flex-wrap gap-3">
       {THUMBS.map((doc) => (
         <figure key={doc.id} className="w-[7.25rem]">
           <GlareHover
@@ -187,7 +187,7 @@ function Sparks({ theme }: { theme: ThemeName }) {
   };
 
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid sm:grid-cols-2 gap-3">
       <div className="ui-card ui-card-pad">
         <p className="ui-label mb-1">On press</p>
         <p className="mb-4 text-[0.8125rem] leading-5 text-ink-2">
@@ -250,7 +250,7 @@ const FEED = [
 
 function LiveFeed({ theme }: { theme: ThemeName }) {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid sm:grid-cols-2 gap-3">
       <div className="ui-card relative h-60 overflow-hidden">
         <div data-demo={`${theme}-feed`} className="h-full overflow-y-auto px-4 py-3">
           <p className="ui-label mb-2">Live feed · bottom edge, autoHide</p>
@@ -492,7 +492,7 @@ function FolderVariants({ theme }: { theme: ThemeName }) {
 // ───────────────────────────── page ─────────────────────────────
 function Specimen({ theme }: { theme: ThemeName }) {
   return (
-    <ThemeScope theme={theme} className="min-w-0 flex-1 bg-canvas px-8 pb-16 pt-8">
+    <ThemeScope theme={theme} className="min-w-0 flex-1 overflow-clip bg-canvas px-8 pb-16 pt-8">
       <header className="pb-7">
         <p className="ui-label">React Bits · surfaces · {theme}</p>
         <h1 className="ui-title mt-2 text-[calc(1.75rem*var(--title-scale))]">Light, glare and pull</h1>
@@ -507,7 +507,7 @@ function Specimen({ theme }: { theme: ThemeName }) {
       </Section>
 
       <Section label="BorderGlow" note="The one card on a page that needs a decision. The edge lights up as the pointer nears it.">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid sm:grid-cols-2 gap-3">
           <DecisionCard theme={theme} />
           <DecisionCard theme={theme} animated />
         </div>
@@ -544,7 +544,7 @@ function Specimen({ theme }: { theme: ThemeName }) {
       </Section>
 
       <Section label="GlareHover" note="Document thumbnails and the payment voucher. Hover to send the streak across.">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-6">
+        <div className="grid md:grid-cols-[auto_minmax(0,1fr)] items-start gap-6">
           <Thumbnails theme={theme} />
           <Voucher theme={theme} />
         </div>

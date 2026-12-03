@@ -18,7 +18,7 @@ const COPY: Record<Portal, { href: string; label: string; hint: string }> = {
   },
   employee: {
     href: "/employee",
-    label: "Back to Command Center",
+    label: "Back to Inbox",
     hint: "Pick a page from the navigation, or search for a client, workflow or document.",
   },
 };

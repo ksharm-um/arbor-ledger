@@ -15,7 +15,7 @@ import { Check, X } from "lucide-react";
 // the file, not the barrel: the domain barrel imports this file (ActivityFeed draws its tool calls with ToolCall)
 import { BotAvatar } from "@/components/domain/actors";
 import { CallChip } from "@/components/vendor/reactbits/CallChip";
-import { LatticeLoader } from "@/components/vendor/reactbits/LatticeLoader";
+
 import { ThoughtLine } from "@/components/vendor/reactbits/ThoughtLine";
 import { demoNow } from "@/lib/format";
 import type { BotId } from "@/lib/types";
@@ -198,8 +198,7 @@ export function WorkingRow({ bot, label, detail, since, className }: WorkingRowP
   const timed = Number.isFinite(started);
   const now = useClock(timed);
   const elapsed = timed && now !== null ? Math.max(0, now - Math.floor(started / 1000)) : null;
-  // elapsed={0} keeps the loader from running a stopwatch of its own; a 0px font removes its (empty) label gap
-  const loader = <LatticeLoader label="" showTimer={false} elapsed={0} cellSize={4} gap={2} fontSize={0} />;
+  const loader = <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />;
 
   return (
     <div role="status" className={cn("flex min-w-0 items-center gap-3", className)}>

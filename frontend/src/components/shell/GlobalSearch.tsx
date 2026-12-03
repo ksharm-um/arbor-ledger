@@ -29,7 +29,7 @@ import { useDebounced } from "@/lib/hooks";
 import { useTheme } from "@/lib/theme";
 import type { SearchResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { EMPLOYEE_DESTINATIONS, type Destination } from "./nav";
+import { EMPLOYEE_DESTINATIONS, EMPLOYEE_MESSAGES, type Destination } from "./nav";
 import { useDismiss } from "./parts";
 
 type ResultType = SearchResult["type"];
@@ -217,9 +217,9 @@ export function GlobalSearch({ className }: { className?: string }) {
   const needle = term.toLowerCase();
   const destinations: Destination[] =
     term.length === 0
-      ? EMPLOYEE_DESTINATIONS
+      ? [...EMPLOYEE_DESTINATIONS, EMPLOYEE_MESSAGES]
       : settled
-        ? EMPLOYEE_DESTINATIONS.filter((item) => item.label.toLowerCase().includes(needle))
+        ? [...EMPLOYEE_DESTINATIONS, EMPLOYEE_MESSAGES].filter((item) => item.label.toLowerCase().includes(needle))
         : [];
   /** everything listed for a search: the records found plus the matching "Go to" destinations */
   const shownCount = resultCount + destinations.length;

@@ -103,7 +103,7 @@ function Specimen({ theme }: { theme: ThemeName }) {
         <p className="ui-figure text-5xl">$74,783.03</p>
         <p className="text-sm text-ink-2">
           Body 14 / Geist. Secondary copy sits at ink-2, <span className="text-ink-3">tertiary at ink-3</span>,{" "}
-          <span className="text-ink-4">and disabled at ink-4.</span>
+          <span>and disabled controls use ink-4.</span>
         </p>
         <p className="ui-mono text-xs text-ink-3">WF-2016 · execute_payment · ACH-20261127-0071 · 14:02:11</p>
       </div>

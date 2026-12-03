@@ -161,7 +161,7 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
           '--bm-indent': `${indent}px`,
           '--bm-line-w': lineWidth,
           '--bm-draw': `${drawDuration}ms`,
-          '--bm-muted': `color-mix(in srgb, ${color} 55%, transparent)`,
+          '--bm-muted': `color-mix(in srgb, ${color} 74%, transparent)`,
           '--bm-fold': `${foldDuration}ms`
         } as CSSProperties
       }

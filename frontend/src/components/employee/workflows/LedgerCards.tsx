@@ -303,7 +303,7 @@ export function RuleCard({ rule, collapsed }: { rule: Rule; collapsed: boolean }
                 : "Versioned with full history in Knowledge & Learning."}
           </p>
           <LinkButton href="/employee/knowledge" variant="secondary" size="sm" iconRight={<ArrowRight />}>
-            Open in Knowledge &amp; Learning
+            Open in Knowledge
           </LinkButton>
         </div>
       </div>

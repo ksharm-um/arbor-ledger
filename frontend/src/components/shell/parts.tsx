@@ -16,12 +16,13 @@ import {
   type RefObject,
 } from "react";
 import { MotionConfig, motion, type Transition } from "motion/react";
-import { ArrowLeft, ArrowRight, Bell, ChevronsUpDown, ExternalLink, LogOut, Menu, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, ChevronsUpDown, ExternalLink, LogOut, Menu, Monitor, X, type LucideIcon } from "lucide-react";
 import { ErrorState, Spinner } from "@/components/ui";
 import { clearSession } from "@/lib/api";
 import { BOTS, isBotId } from "@/lib/bots";
 import { DRIVERS, isDriverKey } from "@/lib/drivers";
 import { dateFull, dateShort, dateTime, readableText, timeAgo } from "@/lib/format";
+import { setSystemAppearance, useSystemAppearance } from "@/lib/theme";
 import type { ActivityEvent, AiMode, Portal, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +30,7 @@ import { cn } from "@/lib/utils";
 export type ShellTheme = "light" | "dark";
 
 /** The glide of the active-navigation indicator. Reduced motion turns it into a plain swap (see MotionConfig). */
-export const NAV_GLIDE: Transition = { type: "spring", bounce: 0.12, duration: 0.38 };
+export const NAV_GLIDE: Transition = { type: "tween", ease: "easeOut", duration: 0.22 };
 
 // ───────────────────────────── helpers ─────────────────────────────
 
@@ -409,8 +410,8 @@ export function SidebarNav({
                         onClick={onNavigate}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "group relative flex h-8 items-center gap-2.5 rounded-[var(--r-ctl)] px-2.5 text-[0.8125rem] font-medium outline-offset-[-2px] transition-colors",
-                          active ? "bg-hover text-ink" : "text-ink-2 hover:bg-hover hover:text-ink",
+                          "group relative flex h-10 items-center gap-2.5 rounded-[var(--r-ctl)] px-2.5 text-[0.8125rem] font-medium outline-offset-[-2px] transition-colors",
+                          active ? "bg-accent-soft text-accent-fg" : "text-ink-2 hover:bg-hover hover:text-ink",
                         )}
                       >
                         {active ? (
@@ -448,7 +449,7 @@ const MENU_ITEM =
 
 /** The items of an open account menu, in order. */
 function menuItems(menu: HTMLElement | null): HTMLElement[] {
-  return Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+  return Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]') ?? []);
 }
 
 /**
@@ -470,6 +471,7 @@ export function UserMenu({
   variant?: "row" | "avatar";
   children?: ReactNode | ((close: () => void) => ReactNode);
 }) {
+  const useSystem = useSystemAppearance();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   /** the item that takes focus when the menu opens: the first (click, Enter, Space, ArrowDown) or the last (ArrowUp) */
@@ -564,6 +566,12 @@ export function UserMenu({
           <span className="flex-1">Open {other} portal</span>
           <span className="text-[0.6875rem] text-ink-3">new tab</span>
         </Link>
+        <button type="button" role="menuitemcheckbox" aria-checked={useSystem} tabIndex={-1}
+          onClick={() => setSystemAppearance(!useSystem)} className={MENU_ITEM}>
+          <Monitor className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} aria-hidden="true" />
+          <span className="flex-1 text-left">Match system appearance</span>
+          <span className="text-xs text-ink-3">{useSystem ? "On" : "Off"}</span>
+        </button>
         <Link role="menuitem" tabIndex={-1} href="/" onClick={close} className={MENU_ITEM}>
           <ArrowLeft className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.75} aria-hidden="true" />
           Back to start
@@ -918,7 +926,7 @@ export function ShellContent({
       data-shell-scroll=""
       className={cn("relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [--shell-top:0px]", className)}
     >
-      <div className={cn("@container mx-auto w-full max-w-[100rem] px-5 py-6 lg:px-8", innerClassName)}>{children}</div>
+      <div className={cn("@container mx-auto w-full max-w-[80rem] px-5 py-7 sm:px-8 lg:px-10 lg:py-10", innerClassName)}>{children}</div>
     </main>
   );
 }

@@ -1,17 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
-import { BotChip, Marker } from "@/components/domain";
-import { Figure, FleetFlow, RefText, Section, type FleetBot } from "@/components/fx";
+import { BotChip } from "@/components/domain";
+import { Figure, RefText, Section } from "@/components/fx";
 import { Skeleton, Stat } from "@/components/ui";
 import { isBotId } from "@/lib/bots";
 import { cn, dateTime, timeAgo, toDate } from "@/lib/format";
 import type { ActivityEvent, Approval, Bot, BotId, Task } from "@/lib/types";
-import { botLiveState, parkedTasks, type BotLiveState } from "./bot-state";
 
-/** How long a handoff that just arrived is drawn as a beam between the two bots. */
-const BEAM_MS = 8000;
 
 /** One cell of the stat strip: the same surface and padding as the Command Center's strip. */
 const STAT_CELL = "bg-surface px-4 py-3.5 sm:py-4";
@@ -38,74 +35,12 @@ export function newestHandoff(events: ActivityEvent[] | undefined): Handoff | nu
   return best;
 }
 
-/**
- * The latest handoff, and the one in flight: a handoff that arrives while the page is open (the feed refetches on
- * live events) is drawn as a beam for a few seconds. Whatever the first load finds is history and gets no beam.
- */
-export function useHandoffBeam(events: ActivityEvent[] | undefined): { latest: Handoff | null; live: Handoff | null } {
-  const latest = useMemo(() => newestHandoff(events), [events]);
-  const loaded = events !== undefined;
-  const [track, setTrack] = useState<{ loaded: boolean; seen: string | null; live: string | null }>(() => ({
-    loaded,
-    seen: latest?.id ?? null,
-    live: null,
-  }));
-
-  if (loaded && !track.loaded) {
-    setTrack({ loaded: true, seen: latest?.id ?? null, live: null });
-  } else if (track.loaded && latest && latest.id !== track.seen) {
-    setTrack({ loaded: true, seen: latest.id, live: latest.id });
-  }
-
-  useEffect(() => {
-    const id = track.live;
-    if (!id) return;
-    const timer = window.setTimeout(() => setTrack((t) => (t.live === id ? { ...t, live: null } : t)), BEAM_MS);
-    return () => window.clearTimeout(timer);
-  }, [track.live]);
-
-  return { latest, live: latest && track.live === latest.id ? latest : null };
-}
-
-/**
- * A tile has room for two short lines. FleetFlow's own two-line clamp does not take effect (its `line-clamp-2` loses to
- * the `block` on the same element), so long task titles are cut here at a word, with an ellipsis; the roster below
- * carries the full title.
- */
-function short(text: string, max = 54): string {
-  if (text.length <= max) return text;
-  const cut = text.slice(0, max - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.·-]+$/, "")}…`;
-}
-
-/**
- * One line under a tile: what the bot has in hand, what it waits on, or why it is still. Under the emergency pause a
- * tile only says "Paused" (with its role under the name): the banner at the top of the page explains the pause once.
- */
-function tileDetail(bot: Bot, live: BotLiveState, systemPaused: boolean): string | undefined {
-  if (live.state === "paused") {
-    if (live.task) return short(live.task.title);
-    return systemPaused ? undefined : "Picks nothing up until resumed";
-  }
-  if (live.task) return short(live.task.title);
-  if (bot.queue_depth > 0) return `${bot.queue_depth} task${bot.queue_depth === 1 ? "" : "s"} queued`;
-  return undefined;
-}
-
-function HandoffLine({ latest, live }: { latest: Handoff | null; live: Handoff | null }) {
+function HandoffLine({ latest }: { latest: Handoff | null }) {
   if (!latest) return null;
   const event = latest.event;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-5 text-ink-3">
-      {live ? (
-        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-          <Marker tone="teal" pulse />
-          Handing off now
-        </span>
-      ) : (
-        <span>Latest handoff</span>
-      )}
+      <span>Latest handoff</span>
       <span className="inline-flex min-w-0 items-center gap-2">
         <BotChip bot={latest.from} />
         <ArrowRight className="size-3 shrink-0 text-ink-4" strokeWidth={1.75} aria-hidden="true" />
@@ -227,17 +162,6 @@ function FleetStats({
 }
 
 /** The wide diagram while the roster loads: the hub above, the working line of six below. */
-function DiagramSkeleton() {
-  return (
-    <div aria-hidden="true" className="grid grid-cols-6 gap-x-3 gap-y-11 pb-9">
-      <Skeleton className="col-span-2 col-start-3 mx-auto h-[6.25rem] w-[calc(50%_-_0.375rem)] rounded-[var(--r-card)]" />
-      {Array.from({ length: 6 }, (_, i) => (
-        <Skeleton key={i} className="row-start-2 h-[7rem] rounded-[var(--r-card)]" />
-      ))}
-    </div>
-  );
-}
-
 function StatsSkeleton() {
   return (
     <div aria-hidden="true" className="ui-card overflow-hidden">
@@ -254,12 +178,6 @@ function StatsSkeleton() {
   );
 }
 
-/**
- * The focal object of the page: the seven bots as one picture with their live state, a beam on the handoff that
- * just happened, and the four numbers that sum the fleet up. The picture needs FleetFlow's wide layout (56rem of
- * this section); narrower, FleetFlow would turn into a second list of the same seven bots right above the roster,
- * so it is left out there and the roster carries each bot's state on its own.
- */
 export function FleetSection({
   bots,
   loaded,
@@ -267,7 +185,6 @@ export function FleetSection({
   tasks,
   approvals,
   handoffs,
-  onOpen,
   footer,
 }: {
   /** sorted by number */
@@ -279,36 +196,19 @@ export function FleetSection({
   /** the firm's pending decisions (the navigation's list) */
   approvals: Approval[] | undefined;
   handoffs: ActivityEvent[] | undefined;
-  /** a tile was selected: open that bot's inspector */
-  onOpen: (id: BotId) => void;
   /** a quiet line under the numbers (the driver read-out) */
   footer?: ReactNode;
 }) {
-  const { latest, live } = useHandoffBeam(handoffs);
-  const parked = useMemo(() => parkedTasks(tasks), [tasks]);
-
-  const entries: FleetBot[] = bots.map((bot) => {
-    const state = botLiveState(bot, parked);
-    // name and role as the API has them, so a tile reads the same as the roster below it
-    return { id: bot.id, name: bot.name, role: bot.role, state: state.state, waitsOn: state.waitsOn, detail: tileDetail(bot, state, systemPaused) };
-  });
+  const latest = newestHandoff(handoffs);
 
   return (
-    <Section title="Fleet" action={loaded ? <HandoffLine latest={latest} live={live} /> : null}>
+    <Section title="Bot activity" action={loaded ? <HandoffLine latest={latest} /> : null}>
       <div className="@container/fleetbox min-w-0">
         {loaded ? null : (
           <p role="status" className="sr-only">
             Loading the fleet…
           </p>
         )}
-        <div className="mb-6 hidden @min-[56rem]/fleetbox:block">
-          {loaded ? (
-            // FleetFlow reads for the firm's employee by default, so work parked at the firm says "Waiting on you"
-            <FleetFlow bots={entries} handoff={live ? { from: live.from, to: live.to } : null} onBotClick={onOpen} />
-          ) : (
-            <DiagramSkeleton />
-          )}
-        </div>
         {loaded ? <FleetStats bots={bots} systemPaused={systemPaused} tasks={tasks} approvals={approvals} /> : <StatsSkeleton />}
         {footer ? <div className="mt-3">{footer}</div> : null}
       </div>

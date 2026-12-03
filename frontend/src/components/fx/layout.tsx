@@ -91,7 +91,7 @@ export function Masthead({
           <div className="min-w-0 flex-[1_1_18rem]">
             {/* plain words: a coloured square here would read as a live status (DESIGN_SYSTEM section 2) */}
             {isEmpty(eyebrow) ? null : <div className="ui-label mb-2.5">{eyebrow}</div>}
-            <h1 className="ui-title text-[calc(1.375rem*var(--title-scale))] sm:text-[calc(1.75rem*var(--title-scale))]">{title}</h1>
+            <h1 className="ui-title text-[2rem] sm:text-[2.375rem]">{title}</h1>
             {isEmpty(subtitle) ? null : <div className="mt-2 max-w-2xl text-sm leading-6 text-ink-3">{subtitle}</div>}
           </div>
           {isEmpty(actions) ? null : <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}

@@ -241,7 +241,7 @@ function Specimen({ theme }: { theme: ThemeName }) {
 
   return (
     <ThemeScope theme={theme} className="min-w-0 flex-1 bg-canvas px-8 pt-8 pb-16">
-      <header className="mb-6 flex items-end justify-between gap-6">
+      <header className="mb-6 flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
         <div>
           <p className="ui-label">Vendor bench · Magic UI · theme {theme}</p>
           <h1 className="ui-title mt-2 text-[calc(1.75rem*var(--title-scale))]">Motion and texture, on tokens</h1>
@@ -287,7 +287,7 @@ function Specimen({ theme }: { theme: ThemeName }) {
       </Bench>
 
       <Bench name="number-ticker · animated-circular-progress-bar" note="KPIs tick to their value; the ring is close progress and extraction confidence.">
-        <div key={run} className="grid grid-cols-[1fr_1fr_auto_auto] items-center gap-6">
+        <div key={run} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto_auto] items-center gap-6">
           <div>
             <p className="ui-label">Cash in the bank</p>
             <p className="ui-figure mt-2 text-4xl">
@@ -380,7 +380,7 @@ function Specimen({ theme }: { theme: ThemeName }) {
       </Bench>
 
       <Bench name="orbiting-circles · ripple · avatar-circles" note="Seven bots around the person who signs off; rings behind a node that is listening; who is on a client.">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="relative flex h-80 items-center justify-center overflow-hidden rounded-[var(--r-card)] border border-line bg-surface">
             <div className="z-10 rounded-[var(--r-ctl)] border border-warn-line bg-warn-soft px-3 py-1.5 text-center">
               <p className="text-[13px] font-medium text-ink">Maya</p>
@@ -532,7 +532,7 @@ function Specimen({ theme }: { theme: ThemeName }) {
               </span>
             ))}
           </ScrollVelocityRow>
-          <ScrollVelocityRow baseVelocity={3} direction={-1} className="mt-1 text-ink-4">
+          <ScrollVelocityRow baseVelocity={3} direction={-1} className="mt-1 text-ink-3">
             {WORK.slice(4).map((w) => (
               <span key={w} className="mx-5">
                 {w}

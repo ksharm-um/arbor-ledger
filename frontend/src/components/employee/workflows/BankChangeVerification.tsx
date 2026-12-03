@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BadgeCheck, Phone, X } from "lucide-react";
 import { Money, StatusText } from "@/components/domain";
-import { Button, ConfirmDialog, CopyButton, Field, Input } from "@/components/ui";
+import { Disclosure, Button, ConfirmDialog, CopyButton, Field, Input } from "@/components/ui";
 import { cn, dateLong, readableText } from "@/lib/format";
 import type { DecisionInput } from "@/lib/types";
 import { hasInjection, payloadLast4, payloadText } from "./helpers";
@@ -145,6 +145,7 @@ export function BankChangeVerification({ approval, context, detail, decision }: 
           </ol>
         </div>
 
+      <div className="px-5 py-3"><Disclosure title="Evidence and policy">
         <DocumentFlags doc={doc} />
 
         <div className="grid gap-x-8 gap-y-7 @xl:grid-cols-2">
@@ -154,6 +155,7 @@ export function BankChangeVerification({ approval, context, detail, decision }: 
           <ExactAction approval={approval} />
         </div>
         <EvidenceList approval={approval} context={context} />
+      </Disclosure></div>
       </div>
 
       <DecisionBar

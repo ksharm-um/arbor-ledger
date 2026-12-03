@@ -435,7 +435,7 @@ function Odometers() {
   const [cash, setCash] = useState(74783.03);
   const [waiting, setWaiting] = useState(3);
   return (
-    <div className="grid grid-cols-[1.6fr_1fr] gap-4">
+    <div className="grid sm:grid-cols-[1.6fr_1fr] gap-4">
       <div className="ui-card ui-card-pad">
         <p className="ui-label mb-3">Cash in the bank</p>
         <Counter
@@ -516,8 +516,9 @@ function Kpis() {
 function Onboarding() {
   const [finished, setFinished] = useState(false);
   return (
-    <div className="grid grid-cols-[minmax(0,440px)_minmax(0,1fr)] items-start gap-6">
+    <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
       <Stepper
+        width="100%"
         onFinalStepCompleted={() => setFinished(true)}
         nextButtonText="Continue"
         completeButtonText="Finish setup"
@@ -640,7 +641,7 @@ const QUEUE: AnimatedListEntry[] = [
 function Queue() {
   const [opened, setOpened] = useState("nothing yet");
   return (
-    <div className="grid grid-cols-[minmax(0,420px)_minmax(0,1fr)] items-start gap-6">
+    <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
       <AnimatedList
         ariaLabel="Decisions queue"
         items={QUEUE}

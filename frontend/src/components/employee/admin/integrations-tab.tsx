@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { Panel } from "@/components/fx";
 import { usePortal } from "@/components/providers/portal";
-import { ErrorState, LoadingBlock, Skeleton } from "@/components/ui";
+import { Disclosure, ErrorState, LoadingBlock, Skeleton } from "@/components/ui";
 import { employeeApi } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { IntegrationStatus } from "@/lib/types";
@@ -72,17 +72,13 @@ export function IntegrationsTab() {
   if (!data) return null;
 
   return (
-    <div className="grid items-start gap-x-10 gap-y-10 @5xl:grid-cols-[minmax(0,1fr)_17rem] @7xl:grid-cols-[minmax(0,1fr)_19rem]">
-      <div className="@container min-w-0 space-y-8">
-        <DriverStatus status={data} />
-        <DriverPreference status={data} onSaved={onSaved} />
-        <GrokApiSettings status={data} onSaved={onSaved} onTested={onTested} />
-        <RoutineSettings status={data} onSaved={onSaved} onTested={onTested} />
-        <ReachSettings status={data} onSaved={onSaved} />
-      </div>
-      <aside aria-label="Setup guide" className="min-w-0 @5xl:sticky @5xl:top-6">
-        <SetupGuide status={data} />
-      </aside>
+    <div className="max-w-4xl space-y-3">
+      <DriverStatus status={data} />
+      <Disclosure title="Workflow driver"><DriverPreference status={data} onSaved={onSaved} /></Disclosure>
+      <Disclosure title="Grok Bot routines"><RoutineSettings status={data} onSaved={onSaved} onTested={onTested} /></Disclosure>
+      <Disclosure title="Grok API"><GrokApiSettings status={data} onSaved={onSaved} onTested={onTested} /></Disclosure>
+      <Disclosure title="Connection address"><ReachSettings status={data} onSaved={onSaved} /></Disclosure>
+      <Disclosure title="Setup guide"><SetupGuide status={data} /></Disclosure>
     </div>
   );
 }

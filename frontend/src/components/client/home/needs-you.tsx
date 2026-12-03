@@ -3,7 +3,7 @@
 import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import { LinkButton } from "@/components/ui";
 import { Section } from "@/components/fx";
-import { GuardrailBadge, Marker } from "@/components/domain";
+import { Marker } from "@/components/domain";
 import { cn, dateShort, money, readableText } from "@/lib/format";
 import type { Alert, ApprovalKind, TodoItem } from "@/lib/types";
 
@@ -70,7 +70,7 @@ function TodoRow({ item, today, primary, readOnly }: { item: TodoItem; today: st
         {approval.amount !== null && approval.amount !== undefined ? (
           <span className="font-mono text-[0.8125rem] tabular-nums tracking-[-0.02em] text-ink">{money(approval.amount)}</span>
         ) : null}
-        <GuardrailBadge klass={approval.guardrail_class} compact />
+
         {readOnly ? null : (
           <LinkButton
             href={`/client/todo#${encodeURIComponent(approval.id)}`}

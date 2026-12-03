@@ -62,7 +62,7 @@ export default function KnowledgePage() {
 
   return (
     <>
-      <PageHeader title="Knowledge & Learning" subtitle="Scoped, evaluated improvements, not autonomous model retraining." />
+      <PageHeader title="Knowledge" subtitle="Review what the firm has learned and choose which rules it can use." />
 
       {/*
         The work comes first: the loop is a compact row of counts, then the tabs with the review queue. The metrics

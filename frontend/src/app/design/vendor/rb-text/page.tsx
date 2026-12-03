@@ -123,7 +123,7 @@ function SplitFlapSpecimen() {
     <Section name="SplitFlapText" hint="Landing hero: what the firm is doing right now. Below it, a status board.">
       <Panel>
         <p className="ui-label mb-3">Right now</p>
-        <SplitFlapText words={NOW} fontSize={30} gap={3} padTo={15} cycleDelay={2600} />
+        <SplitFlapText words={NOW} fontSize="clamp(16px, 5vw, 30px)" gap={3} padTo={15} cycleDelay={2600} />
       </Panel>
       <Panel className="mt-4 !p-0">
         {BOARD.map((row, i) => {
@@ -133,7 +133,7 @@ function SplitFlapSpecimen() {
               key={row.no}
               className={`flex items-center gap-3 border-b border-line px-5 py-2.5 last:border-b-0 ${on ? "bg-accent-soft" : ""}`}
             >
-              <span className="ui-mono w-6 text-xs text-ink-4">{row.no}</span>
+              <span className="ui-mono w-6 text-xs text-ink-3">{row.no}</span>
               <span className={`min-w-0 flex-1 truncate text-sm ${on ? "font-medium text-ink" : "text-ink-2"}`}>{row.bot}</span>
               <SplitFlapText
                 text={on ? row.verb : i < active ? "DONE" : "QUEUED"}
@@ -226,7 +226,7 @@ function RotatingSpecimen() {
 
 function DecryptedSpecimen() {
   const [run, replay] = useReplay();
-  const row = "grid grid-cols-[4.5rem_1fr] items-baseline gap-3 border-b border-line py-2 last:border-b-0";
+  const row = "grid grid-cols-1 items-baseline gap-x-3 gap-y-1 sm:grid-cols-[4.5rem_minmax(0,1fr)] [&>*:last-child]:max-w-full [&>*:last-child]:overflow-x-auto border-b border-line py-2 last:border-b-0";
   return (
     <Section name="DecryptedText" hint="Bot ids, tool names, extracting states." onReplay={replay}>
       <Panel className="!py-2 font-mono text-[13px]">
@@ -239,7 +239,7 @@ function DecryptedSpecimen() {
             sequential
             speed={32}
             characters="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
-            encryptedClassName="text-ink-4"
+            encryptedClassName="text-ink-3"
           />
         </div>
         <div className={row}>
@@ -283,7 +283,7 @@ function DecryptedSpecimen() {
             sequential
             speed={22}
             characters="0123456789"
-            encryptedClassName="text-ink-4"
+            encryptedClassName="text-ink-3"
             data-decrypt="click"
           />
         </div>
@@ -300,9 +300,9 @@ function ShinySpecimen() {
           <span className="absolute inset-0 animate-ping-slow rounded-full bg-accent" />
           <span className="relative h-2 w-2 rounded-full bg-accent" />
         </span>
-        <span className="ui-mono text-xs text-ink-4">05</span>
+        <span className="ui-mono text-xs text-ink-3">05</span>
         <ShinyText text="Working · matching the receipt to the bill" className="text-sm font-medium" speed={2.2} delay={0.4} />
-        <span className="ui-mono ml-auto text-xs text-ink-4">00:14</span>
+        <span className="ui-mono ml-auto text-xs text-ink-3">00:14</span>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-3">
         <ShinyText text="EXTRACTING" className="ui-label" speed={1.6} shineWidth={55} />
@@ -450,7 +450,7 @@ function ScrollSpecimen() {
             <div key={line} className="flex items-center gap-3 rounded-[var(--r-ctl)] border border-line bg-raised px-3 py-2.5 text-sm">
               <span className="h-1.5 w-1.5 rounded-[2px] bg-ok" />
               {line}
-              <span className="ui-mono ml-auto text-xs text-ink-4">PASS</span>
+              <span className="ui-mono ml-auto text-xs text-ink-3">PASS</span>
             </div>
           ))}
         </AnimatedContent>
@@ -476,7 +476,7 @@ function ScrollSpecimen() {
         <p className="ui-mono text-xs text-ink-3" data-fold-scroll>
           <FoldText text="CLOSE PACKAGE PUBLISHED · NOV 30" trigger="scroll" splitBy="word" stagger={0.07} duration={0.6} />
         </p>
-        <p className="mt-2 text-xs text-ink-4">FoldText with trigger=&quot;scroll&quot; resolves the same container.</p>
+        <p className="mt-2 text-xs text-ink-3">FoldText with trigger=&quot;scroll&quot; resolves the same container.</p>
         <div className="h-6" />
       </div>
     </Section>
@@ -545,7 +545,7 @@ function CardSwapSpecimen() {
   const names = ["Client portal", "Employee console", "Audit trail"];
   return (
     <Section name="CardSwap" hint="Landing: the two portals' screens. Drag the front card, click one behind, or use the arrow keys.">
-      <div className="relative h-[21rem]">
+      <div className="relative h-[21rem] overflow-clip">
         <CardSwap
           ref={deck}
           width={330}
@@ -613,7 +613,7 @@ function ScrollStackSpecimen() {
             <ScrollStackItem key={step.name} itemClassName="h-48 p-6">
               <div className="flex h-full flex-col">
                 <div className="flex items-center gap-3">
-                  <span className="ui-mono text-xs text-ink-4">0{i + 1} / 08</span>
+                  <span className="ui-mono text-xs text-ink-3">0{i + 1} / 08</span>
                   <MoveBadge move={step.move} />
                   <span className="ui-label ml-auto">{step.who}</span>
                 </div>
@@ -657,7 +657,7 @@ function ScrollStackSpecimen() {
           {CLOSE.map((step, i) => (
             <ScrollStackItem key={step.name} itemClassName="h-28 bg-raised p-4">
               <div className="flex items-center gap-3">
-                <span className="ui-mono text-xs text-ink-4">0{i + 1}</span>
+                <span className="ui-mono text-xs text-ink-3">0{i + 1}</span>
                 <p className="text-sm font-medium text-ink">{step.name}</p>
                 <span className="ml-auto">
                   <MoveBadge move={step.move} />

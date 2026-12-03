@@ -75,7 +75,7 @@ function HoldDemo() {
                 : "Press and hold, or hold Space."}
           </p>
         </div>
-        <p className="ui-mono mt-3 text-[11px] text-ink-4" data-demo="hold-count">
+        <p className="ui-mono mt-3 text-[11px] text-ink-3" data-demo="hold-count">
           onHold × {fired} · onTap × {taps}
         </p>
       </div>
@@ -181,7 +181,7 @@ function StatusDemo() {
       <div className="ui-card">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <p className="ui-mono text-xs text-ink-3">WF-2016 · Great Lakes Restaurant Supply</p>
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             <Button size="sm" variant="ghost" onClick={() => setStage(0)}>
               Restart
             </Button>
@@ -216,14 +216,14 @@ function LatticeDemo() {
   const [status, setStatus] = useState<LatticeStatus>("working");
   return (
     <div className="space-y-4">
-      <div className="ui-card flex items-center justify-between gap-4 px-4 py-3">
+      <div className="ui-card flex flex-wrap items-center justify-between gap-4 px-4 py-3">
         <LatticeLoader
           status={status}
           label={`${BOTS.document_intelligence.name} · reading invoice`}
           doneLabel="Extracted 14 fields in"
           errorLabel="Could not read page 2 after"
         />
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {(["working", "done", "error"] as const).map((s) => (
             <Button key={s} size="sm" variant={status === s ? "secondary" : "ghost"} onClick={() => setStatus(s)}>
               {s}
@@ -500,7 +500,7 @@ function PromptDemo() {
           {sent ? `Sent: ${sent}` : "Controlled value. Enter sends, Shift+Enter adds a line."}
         </p>
       </div>
-      <div className="grid max-w-[44rem] grid-cols-2 gap-4">
+      <div className="grid max-w-[44rem] gap-4 sm:grid-cols-2">
         <div>
           <p className="ui-label mb-2">Disabled</p>
           <PromptBar disabled placeholder="Paused while November is locked" />

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Lock, TriangleAlert, Undo2 } from "lucide-react";
 import { CloseChecklist, ExceptionsList, JournalEntryTable, Money, ReconciliationCard, VarianceTable } from "@/components/domain";
-import { Button, Callout, ConfirmDialog, ErrorState, LoadingBlock } from "@/components/ui";
+import { Disclosure, Button, Callout, ConfirmDialog, ErrorState, LoadingBlock } from "@/components/ui";
 import { usePortal } from "@/components/providers/portal";
 import { periodLabel } from "@/lib/format";
 import { EvidenceList, ExactAction, Impact, Policy, Reasons, Recommendation } from "./package-parts";
@@ -55,6 +55,7 @@ export function CloseSignoff({ approval, context, detail, decision }: ControlPro
               </Callout>
             ) : null}
 
+      <div className="px-5 py-3"><Disclosure title="Reconciliation and checklist">
             <div className="grid gap-x-8 gap-y-7 @xl:grid-cols-2">
               <Reasons
                 approval={approval}
@@ -88,6 +89,7 @@ export function CloseSignoff({ approval, context, detail, decision }: ControlPro
                 <VarianceTable rows={variances} className={variances.length === 0 ? "px-5 py-3" : undefined} />
               </div>
             </div>
+      </Disclosure></div>
           </>
         )}
 
@@ -116,6 +118,7 @@ export function CloseSignoff({ approval, context, detail, decision }: ControlPro
           )}
         </div>
 
+        <Disclosure title="Supporting evidence">
         <DocumentFlags doc={detail.data?.document ?? context.document} />
 
         <div className="grid gap-x-8 gap-y-7 @xl:grid-cols-2">
@@ -124,6 +127,7 @@ export function CloseSignoff({ approval, context, detail, decision }: ControlPro
         </div>
         <EvidenceList approval={approval} context={context} />
         <ExactAction approval={approval} className="max-w-3xl" />
+        </Disclosure>
       </div>
 
       <DecisionBar

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, X } from "lucide-react";
 import { RuleSummary, StatusChip, TestResults } from "@/components/domain";
-import { Button, Callout, ConfirmDialog, ErrorState, LinkButton, LoadingBlock } from "@/components/ui";
+import { Disclosure, Button, Callout, ConfirmDialog, ErrorState, LinkButton, LoadingBlock } from "@/components/ui";
 import { readableText } from "@/lib/format";
 import { EvidenceList, ExactAction, Impact, Policy, Recommendation } from "./package-parts";
 import { DecisionBar, DocumentFlags, SectionLabel, type ControlProps } from "./parts";
@@ -35,10 +35,12 @@ export function LearningRuleDecision({ approval, context, detail, decision }: Co
               <RuleSummary rule={rule} className="mt-2" />
               {rule.description ? <p className="mt-3 max-w-3xl text-[0.8125rem] leading-5 text-ink-3">{readableText(rule.description)}</p> : null}
             </div>
+      <div className="px-5 py-3"><Disclosure title="Rule test results">
             <div className="min-w-0">
               <SectionLabel>Evaluation before deployment</SectionLabel>
               <TestResults run={rule.test_results} />
             </div>
+      </Disclosure></div>
             {failed > 0 ? (
               <Callout tone="warning" title={`${failed} test case${failed === 1 ? "" : "s"} failed`}>
                 Publishing a rule with failing cases means bots may code some items differently from past human decisions.
@@ -55,6 +57,7 @@ export function LearningRuleDecision({ approval, context, detail, decision }: Co
           <p className="rounded-[var(--r-ctl)] border border-dashed border-line-2 px-3 py-4 text-sm text-ink-3">No rule is attached to this decision.</p>
         )}
 
+        <Disclosure title="Supporting evidence">
         <DocumentFlags doc={detail.data?.document ?? context.document} />
 
         <div className="grid gap-x-8 gap-y-7 @xl:grid-cols-2">
@@ -64,10 +67,11 @@ export function LearningRuleDecision({ approval, context, detail, decision }: Co
           <ExactAction approval={approval} />
         </div>
         <EvidenceList approval={approval} context={context} />
+        </Disclosure>
       </div>
 
       <DecisionBar
-        hint="Published rules are versioned. You can test, roll back or reject them later in Knowledge & Learning."
+        hint="Published rules are versioned. You can test, roll back or reject them later in Knowledge."
         primary={
           allowed.includes("approve") ? (
             <Button icon={<Check />} loading={decision.busyKey === "approve"} disabled={decision.busy} onClick={() => setDialog("approve")}>
@@ -77,7 +81,7 @@ export function LearningRuleDecision({ approval, context, detail, decision }: Co
         }
       >
         <LinkButton href="/employee/knowledge" variant="ghost">
-          Open Knowledge &amp; Learning
+          Open Knowledge
         </LinkButton>
         {allowed.includes("reject") ? (
           <Button variant="secondary" icon={<X />} disabled={decision.busy} loading={decision.busyKey === "reject"} onClick={() => setDialog("reject")}>
@@ -93,7 +97,7 @@ export function LearningRuleDecision({ approval, context, detail, decision }: Co
         description={
           <>
             {rule ? <span className="font-mono">{rule.id}</span> : "The rule"} goes live: bots apply it to matching items from now on
-            {failed > 0 ? `, although ${failed} test case${failed === 1 ? "" : "s"} failed` : ""}. You can roll it back in Knowledge &amp; Learning.
+            {failed > 0 ? `, although ${failed} test case${failed === 1 ? "" : "s"} failed` : ""}. You can roll it back in Knowledge.
           </>
         }
         confirmLabel="Approve and publish"

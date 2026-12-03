@@ -122,7 +122,7 @@ const StatusMark: React.FC<StatusMarkProps> = ({
             : status === 'waiting-client'
               ? infoColor
               : color;
-  const labelOpacity = status === 'pending' ? 0.65 : status === 'done' ? 0.6 : status === 'cancelled' ? 0.55 : 1;
+  const labelOpacity = status === 'pending' || status === 'done' || status === 'cancelled' ? 0.78 : 1;
   const targetArc = indeterminate ? arcLength : determinate ? clamp01(progress as number) : 1;
 
   const mode = useMotionValue(solid ? 1 : 0);

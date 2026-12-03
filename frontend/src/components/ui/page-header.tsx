@@ -22,7 +22,7 @@ export function PageHeader({
     <header className={cn("mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6", className)}>
       <div className="min-w-0">
         {eyebrow ? <p className="ui-label mb-2.5">{eyebrow}</p> : null}
-        <h1 className="ui-title text-[calc(1.375rem*var(--title-scale))] sm:text-[calc(1.75rem*var(--title-scale))]">{title}</h1>
+        <h1 className="ui-title text-[2rem] sm:text-[2.375rem]">{title}</h1>
         {/* pretty wrapping: no one-word last line */}
         {subtitle ? <div className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-ink-3">{subtitle}</div> : null}
       </div>

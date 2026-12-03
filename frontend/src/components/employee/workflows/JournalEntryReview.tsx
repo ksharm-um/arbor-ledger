@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Pencil, Undo2, X } from "lucide-react";
 import { DocumentPreview, ExtractionFields, JournalEntryTable } from "@/components/domain";
-import { Button, ConfirmDialog, ErrorState, Field, Input, LoadingBlock, Select, Textarea } from "@/components/ui";
+import { Disclosure, Button, ConfirmDialog, ErrorState, Field, Input, LoadingBlock, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/format";
 import type { JournalEntry } from "@/lib/types";
 import { groupAccounts, previewCorrection, recodeLineIndex, resolveAccountCode } from "./helpers";
@@ -220,6 +220,8 @@ export function JournalEntryReview({
 
   return (
     <>
+      {correctionForm ? <div className="p-5">{correctionForm}</div> : null}
+      <div className="px-5 py-3"><Disclosure title="Entry and evidence">
       <div className="grid gap-x-10 gap-y-10 px-5 pb-8 pt-6 @[64rem]:grid-cols-[minmax(0,8fr)_minmax(0,7fr)]">
         {/* the proposal */}
         <div className="min-w-0 space-y-8">
@@ -246,7 +248,7 @@ export function JournalEntryReview({
             ) : null}
           </div>
 
-          {correctionForm}
+
 
           <div className="grid gap-x-8 gap-y-7 @xl:grid-cols-2 @[64rem]:grid-cols-1 @[84rem]:grid-cols-2">
             <Reasons approval={approval} />
@@ -271,6 +273,7 @@ export function JournalEntryReview({
         </div>
       </div>
 
+      </Disclosure></div>
       <div ref={barRef} className="contents">
         {correctionForm ? (
           // while correcting, the bar holds the form's two actions and nothing else

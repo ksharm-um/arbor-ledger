@@ -185,7 +185,7 @@ export default function WorkflowsPage() {
       <PageHeader
         eyebrow={meta.period_label}
         title="Workflows"
-        subtitle="Every bill and month-end close, from trigger to audit trail. Bots do the work; you decide at the guardrails."
+        subtitle="Follow each bill and month-end close to its next decision."
         actions={startButton}
       />
 

@@ -75,7 +75,7 @@ export function TodoList({
           const selected = approval.id === selectedId;
           const hasAmount = approval.amount !== null && approval.amount !== undefined;
           return (
-            <li key={approval.id} className="border-b border-line">
+            <li key={approval.id} className="border-b border-line last:border-b-0">
               <button
                 type="button"
                 aria-current={selected ? "true" : undefined}

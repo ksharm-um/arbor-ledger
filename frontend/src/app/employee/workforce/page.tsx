@@ -93,11 +93,6 @@ export default function WorkforcePage() {
     writeHash(bot.id);
   };
 
-  const openById = (id: BotId) => {
-    const bot = bots.find((b) => b.id === id);
-    if (bot) openInspector(bot);
-  };
-
   const closeInspector = () => {
     setInspectId(null);
     writeHash(tab === "handoffs" ? null : tab);
@@ -108,8 +103,8 @@ export default function WorkforcePage() {
       <RevealGroup className="space-y-7 @3xl:space-y-8">
         <Masthead
           key="masthead"
-          title="AI Workforce"
-          subtitle="Seven Grok bots do the routine work and hand it on, stopping wherever a person has to decide."
+          title="Bots"
+          subtitle="See what each bot is working on and where it needs help."
           // the emergency pause: while it is on, the banner below takes its place with Resume all
           actions={view && !view.system_paused ? <PauseAllButton onChanged={refreshBots} /> : undefined}
         />
@@ -128,7 +123,6 @@ export default function WorkforcePage() {
             tasks={tasks.data}
             approvals={approvals.data}
             handoffs={handoffs.data}
-            onOpen={openById}
             footer={view ? <DriverStrip ai={view.ai} /> : null}
           />
         )}

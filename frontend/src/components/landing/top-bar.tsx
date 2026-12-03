@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { RotateCcw, WifiOff } from "lucide-react";
 import { Marker } from "@/components/domain";
 import { Rule } from "@/components/fx";
+import { AnimatedBackground } from "@/components/vendor/registry/animated-background";
 import { Logo } from "@/components/shell/Logo";
 import { Spinner } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -65,7 +66,7 @@ export function ApiStatus({ state, live, onRetry }: { state: MetaState; live: bo
 }
 
 const NAV_LINK =
-  "rounded-[var(--r-ctl)] px-2.5 py-1.5 text-[0.8125rem] font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink";
+  "rounded-[var(--r-ctl)] px-2.5 py-1.5 text-[0.8125rem] font-medium text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function TopBar({ state, live, onRetry }: { state: MetaState; live: boolean; onRetry: () => void }) {
   const scrolled = useScrolled();
@@ -79,12 +80,10 @@ export function TopBar({ state, live, onRetry }: { state: MetaState; live: boole
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:px-8">
         <Logo className="shrink-0" />
         <nav aria-label="Portals" className="ml-auto hidden items-center gap-0.5 md:flex">
-          <Link href="/client" className={NAV_LINK}>
-            Client portal
-          </Link>
-          <Link href="/employee" className={NAV_LINK}>
-            Employee portal
-          </Link>
+          <AnimatedBackground enableHover className="rounded-[var(--r-ctl)] bg-hover" transition={{ duration: 0.22 }}>
+            <Link href="/client" data-id="client" className={NAV_LINK}>Client portal</Link>
+            <Link href="/employee" data-id="employee" className={NAV_LINK}>Employee portal</Link>
+          </AnimatedBackground>
         </nav>
         <Rule vertical className="hidden h-4 self-center md:block" />
         <div className="ml-auto flex min-w-0 justify-end md:ml-1">

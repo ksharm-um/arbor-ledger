@@ -210,6 +210,7 @@ const SquishSwitch: React.FC<SquishSwitchProps> = ({
         aria-checked={on}
         aria-disabled={disabled || undefined}
         aria-label={ariaLabel}
+        aria-labelledby={label && !ariaLabel ? `${buttonId}-label` : undefined}
         className="group relative m-0 inline-block cursor-pointer touch-pan-y border-0 bg-transparent p-0 outline-none select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] after:absolute after:-inset-2 after:content-[''] data-[held]:cursor-grabbing aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         data-on={on ? '' : undefined}
         data-held={dragging ? '' : undefined}
@@ -254,7 +255,7 @@ const SquishSwitch: React.FC<SquishSwitchProps> = ({
         </span>
       </button>
       {label ? (
-        <label htmlFor={buttonId} className="cursor-pointer select-none">
+        <label id={`${buttonId}-label`} htmlFor={buttonId} className="cursor-pointer select-none">
           {label}
         </label>
       ) : null}

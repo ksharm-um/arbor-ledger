@@ -1,11 +1,10 @@
 "use client";
 
 import { Upload } from "lucide-react";
-import { Card, ErrorState, LinkButton, LoadingBlock } from "@/components/ui";
-import { Masthead, RevealGroup, Section } from "@/components/fx";
+import { Disclosure, ErrorState, LinkButton, LoadingBlock } from "@/components/ui";
+import { Masthead } from "@/components/fx";
 import { usePortal } from "@/components/providers/portal";
-import { AskGrokButton } from "@/components/shell";
-import { CashOverview, CashOverviewSkeleton } from "@/components/client/home/cash-overview";
+import { CashOverview } from "@/components/client/home/cash-overview";
 import { ControllerPanel } from "@/components/client/home/controller";
 import { homeGreeting } from "@/components/client/home/greeting";
 import { MonthlyChart, monthlyTitle } from "@/components/client/home/monthly-chart";
@@ -18,42 +17,6 @@ import { clientApi } from "@/lib/api";
 import { dateFull } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
-/**
- * Main column and side column. The main column is split in two grid items so that on a narrow screen the side
- * column (the controller and the setup checklist) comes right after "Needs you" instead of after the whole page.
- */
-const COLUMNS = "grid items-start gap-x-12 gap-y-10 sm:gap-y-12 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
-const MAIN_TOP = "min-w-0 @4xl:col-start-1 @4xl:row-start-1";
-const MAIN_REST = "min-w-0 space-y-10 sm:space-y-12 @4xl:col-start-1 @4xl:row-start-2";
-/**
- * Beside the main column the side column stays in view while the page scrolls. It is capped at the window's height
- * and scrolls inside itself only if a short window cannot show all of it, so nothing in it is ever out of reach.
- * The 8px inset (padding with an equal negative margin) keeps focus rings and hover washes inside that scroll box.
- */
-const SIDE =
-  "min-w-0 space-y-10 sm:space-y-12 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 " +
-  "@4xl:sticky @4xl:top-[calc(var(--shell-top)+1rem)] @4xl:max-h-[calc(100dvh-var(--shell-top)-2rem)] @4xl:overflow-y-auto " +
-  "@4xl:-m-2 @4xl:p-2";
-
-/** The page below the header while Home loads: the same two columns, shimmering. */
-function HomeSkeleton() {
-  return (
-    <div className={COLUMNS}>
-      <div className={MAIN_TOP}>
-        <LoadingBlock rows={4} />
-      </div>
-      <div className={SIDE}>
-        <Card>
-          <LoadingBlock rows={4} />
-        </Card>
-      </div>
-      <div className={MAIN_REST}>
-        <LoadingBlock rows={5} />
-      </div>
-    </div>
-  );
-}
-
 export default function ClientHomePage() {
   const { user, client, meta } = usePortal();
   const { data: home, error, loading, refresh } = useApi(() => clientApi.home(), {
@@ -64,55 +27,35 @@ export default function ClientHomePage() {
   const asOf = home?.overview.as_of ?? meta.today;
 
   return (
-    <RevealGroup className="space-y-10 sm:space-y-12">
-      <Masthead
-        key="header"
-        eyebrow={meta.period_label}
-        title={homeGreeting(business?.owner_name || user.name)}
-        subtitle={
-          business
-            ? `Here is where ${business.name} stands as of ${dateFull(asOf)}`
-            : `Here is where your business stands as of ${dateFull(asOf)}`
-        }
-        actions={
-          <>
-            <LinkButton href="/client/documents" icon={<Upload />}>
-              Upload a document
-            </LinkButton>
-            <AskGrokButton>Ask Grok</AskGrokButton>
-          </>
-        }
-      >
-        {home ? <CashOverview overview={home.overview} /> : loading ? <CashOverviewSkeleton /> : null}
-      </Masthead>
-
-      {loading && !home ? <HomeSkeleton key="loading" /> : null}
-      {error && !home ? <ErrorState key="error" error={error} onRetry={() => void refresh()} /> : null}
-
+    <div className="space-y-7">
+      <Masthead title={homeGreeting(business?.owner_name || user.name)}
+        subtitle={`${business?.name ?? "Your business"} · ${dateFull(asOf)}`}
+        actions={<LinkButton href="/client/documents" variant="secondary" icon={<Upload />}>Upload a document</LinkButton>} />
+      {loading && !home ? <LoadingBlock rows={4} /> : null}
+      {error && !home ? <ErrorState error={error} onRetry={() => void refresh()} /> : null}
       {home ? (
-        <div key="columns" className={COLUMNS}>
-          <div className={MAIN_TOP}>
+        <>
+          <div className="rounded-[var(--r-card)] border border-line bg-surface px-5 py-4 sm:px-7 sm:py-5">
             <NeedsYou todos={home.todos} count={home.todo_count} alerts={home.alerts} today={meta.today} />
           </div>
-          <div className={SIDE}>
-            <ControllerPanel client={home.client} meeting={home.next_meeting} unread={home.unread_messages} />
-            <SetupChecklist steps={home.client.setup ?? []} onChanged={refresh} />
-          </div>
-          <div className={MAIN_REST}>
-            <Section title="In plain English" description={`What your numbers say for ${home.overview.period_label}`}>
-              <PlainEnglishList overview={home.overview} />
-              <PlainEnglishFollowUp className="mt-5" />
-            </Section>
-            <WorkInProgress workflows={home.active_workflows} />
-            <Section title={monthlyTitle(home.overview)} description="Revenue, costs and profit for each month">
-              <Card>
-                <MonthlyChart overview={home.overview} />
-              </Card>
-            </Section>
-            <WorkCompleted events={home.work_completed} stats={home.stats} workflows={home.active_workflows} />
-          </div>
-        </div>
+          <CashOverview overview={home.overview} />
+          <section className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <div className="space-y-4">
+              <Disclosure title="Your month in plain English">
+                <PlainEnglishList overview={home.overview} />
+                <PlainEnglishFollowUp />
+              </Disclosure>
+              <Disclosure title={monthlyTitle(home.overview)}><MonthlyChart overview={home.overview} /></Disclosure>
+              <Disclosure title="Work in progress"><WorkInProgress workflows={home.active_workflows} /></Disclosure>
+              <Disclosure title="Completed work"><WorkCompleted events={home.work_completed} stats={home.stats} workflows={home.active_workflows} /></Disclosure>
+            </div>
+            <div className="space-y-4">
+              <ControllerPanel client={home.client} meeting={home.next_meeting} unread={home.unread_messages} />
+              <Disclosure title="Account setup"><SetupChecklist steps={home.client.setup ?? []} onChanged={refresh} /></Disclosure>
+            </div>
+          </section>
+        </>
       ) : null}
-    </RevealGroup>
+    </div>
   );
 }

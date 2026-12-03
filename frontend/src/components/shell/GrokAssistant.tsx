@@ -11,7 +11,6 @@ import { ArrowUp, ArrowUpRight, CornerDownRight, RotateCcw, Search, SquarePen, X
 import { BotAvatar } from "@/components/domain";
 import { useAssistant, usePortal } from "@/components/providers/portal";
 import { Button, IconButton, Markdown, Spinner } from "@/components/ui";
-import { ThoughtLine } from "@/components/vendor/reactbits/ThoughtLine";
 import { PromptInput, PromptInputActions, PromptInputTextarea } from "@/components/vendor/registry/prompt-input";
 import { clientApi, employeeApi } from "@/lib/api";
 import { DRIVERS } from "@/lib/drivers";
@@ -379,7 +378,7 @@ export function GrokAssistant({
                 <li className="flex items-center gap-2.5">
                   <BotAvatar bot={persona.bot} size="sm" />
                   <span role="status" aria-label="Grok is thinking" className="inline-flex text-ink-2">
-                    <ThoughtLine working label="Thinking…" glyph="none" collapsible={false} />
+                    <p role="status" className="text-sm text-ink-3">Preparing your answer…</p>
                   </span>
                 </li>
               )}

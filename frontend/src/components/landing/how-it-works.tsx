@@ -39,31 +39,38 @@ function toGate(nodes: FlowNode[], gate: FlowCopy["gate"]): FlowNode[] {
 function RunLog({ flow, ai }: { flow: FlowCopy; ai: AiMode | null }) {
   return (
     <figure className="relative min-w-0">
-      <Terminal key={flow.key} className="h-[21rem] max-h-none w-full max-w-none">
-        {flow.log.map((line, index) =>
-          line.typed ? (
-            <TypingAnimation key={index} duration={26} className="min-h-5 text-xs leading-5 tracking-normal text-ink">
-              {line.typed}
-            </TypingAnimation>
-          ) : (
-            <AnimatedSpan key={index} className="block text-xs leading-5 tracking-normal text-ink-2">
-              <span>
-                {(line.parts ?? []).map((part, at) => (
-                  <span key={at} className={part.tone ? LOG_TONE[part.tone] : undefined}>
-                    {part.text}
-                  </span>
-                ))}
-              </span>
-            </AnimatedSpan>
-          ),
-        )}
-      </Terminal>
+      <div aria-hidden="true">
+        <Terminal key={flow.key} className="h-[21rem] max-h-none w-full max-w-none">
+          {flow.log.map((line, index) =>
+            line.typed ? (
+              <TypingAnimation key={index} duration={26} className="min-h-5 text-xs leading-5 tracking-normal text-ink">
+                {line.typed}
+              </TypingAnimation>
+            ) : (
+              <AnimatedSpan key={index} className="block text-xs leading-5 tracking-normal text-ink-2">
+                <span>
+                  {(line.parts ?? []).map((part, at) => (
+                    <span key={at} className={part.tone ? LOG_TONE[part.tone] : undefined}>
+                      {part.text}
+                    </span>
+                  ))}
+                </span>
+              </AnimatedSpan>
+            ),
+          )}
+        </Terminal>
+      </div>
       {/* the window title, drawn over the terminal's own title bar */}
       <span className="pointer-events-none absolute right-4 top-3 font-mono text-[0.6875rem] leading-4 text-ink-3">
         {flow.routine}
       </span>
       <figcaption className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-ink-3">
         <span>An illustrative run of this workflow.</span>
+        <ol className="sr-only">
+          {flow.log.map((line, index) => (
+            <li key={index}>{line.typed ?? line.parts?.map((part) => part.text).join("")}</li>
+          ))}
+        </ol>
         {ai ? (
           <span className="inline-flex items-center gap-1.5">
             <Marker tone={ai.driver === "sim" ? "slate" : "emerald"} />
@@ -83,8 +90,8 @@ export function HowItWorks({ ai }: { ai: AiMode | null }) {
     <LandingSection
       id="how-it-works"
       label="How it works"
-      title="Two workflows, run end to end by Grok Bot"
-      description="Every bot turn starts with a webhook from the app. Bots only propose. Deterministic backend code validates and executes, and a human gate sits wherever judgment or money is involved."
+      title="From an invoice to a payment. From a month to a close."
+      description="Choose a workflow to see the steps, who reviews the work, and what happens after they approve."
     >
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-10">
         <div className="min-w-0">
@@ -112,6 +119,14 @@ export function HowItWorks({ ai }: { ai: AiMode | null }) {
               ))}
             </p>
           </div>
+          <ol className="mt-7 grid gap-3 text-sm leading-5 text-ink-2 sm:grid-cols-3">
+            {flow.steps.map((step, index) => (
+              <li key={step} className="flex items-baseline gap-2 border-t border-line pt-3">
+                <span className="font-mono text-xs text-accent-fg" aria-hidden="true">{index + 1}.</span>
+                {step}
+              </li>
+            ))}
+          </ol>
           <BotFlow key={flow.key} nodes={nodes} label={`${flow.title} steps`} className="mt-8" />
           <p className="mt-8 max-w-xl text-[0.8125rem] leading-6 text-ink-3">
             Solid connectors are steps already done, dashed ones are still ahead, and the light runs into the step the work

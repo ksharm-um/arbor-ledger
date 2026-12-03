@@ -198,7 +198,7 @@ function HeroCopy() {
     <div className="relative z-10 flex h-full flex-col justify-between p-8">
       <div>
         <p className="ui-label">Arbor Ledger · AI-native accounting firm</p>
-        <h2 className="ui-title mt-5 max-w-[13ch] text-6xl leading-[0.98]">Books that close themselves.</h2>
+        <h2 className="ui-title mt-5 max-w-[13ch] text-4xl sm:text-6xl leading-[0.98]">Books that close themselves.</h2>
         <p className="mt-5 max-w-sm text-sm leading-relaxed text-ink-2">
           Seven bots read every bill, match every payment and bring you only the decisions that need a person.
         </p>
@@ -291,7 +291,7 @@ function DocumentCopy() {
               <dd
                 className={
                   state === "todo"
-                    ? "ui-mono text-xs text-ink-4"
+                    ? "ui-mono text-xs text-ink-3"
                     : state === "reading"
                       ? "ui-mono text-xs text-accent-fg"
                       : "ui-mono flex items-center gap-1.5 text-xs text-ink"
@@ -331,7 +331,7 @@ function WorkforceCopy() {
         <ul className="flex-1 divide-y divide-line">
           {BOTS.map(([number, name, status, tone]) => (
             <li key={number} className="flex items-center gap-3 px-4 py-2">
-              <span className="ui-mono text-xs text-ink-4">{number}</span>
+              <span className="ui-mono text-xs text-ink-3">{number}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-ink">{name}</p>
                 <p className="truncate text-xs text-ink-3">{status}</p>
@@ -427,7 +427,7 @@ function Column({
         <p className="ui-label">
           {specimen.name} · {variant.label} · theme {theme}
         </p>
-        <p className="ui-label text-ink-4">{theme === "paper" ? "Client portal" : "Employee portal, landing"}</p>
+        <p className="ui-label text-ink-3">{theme === "paper" ? "Client portal" : "Employee portal, landing"}</p>
       </div>
       <Stage id={specimen.id} variant={variant.id} bare={bare} epoch={epoch} />
       <p className="ui-label mt-4">Placement</p>
@@ -476,7 +476,7 @@ export default function RbBackgrounds1Page() {
               clicks.
             </p>
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <Switch checked={bare} onChange={setBare} label="Background only" />
             <Switch checked={swapped} onChange={setSwapped} label="Swap themes live" />
             <Switch checked={blocked} onChange={toggleBlocked} label="Simulate no WebGL2" />

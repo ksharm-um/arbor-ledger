@@ -46,11 +46,12 @@ export function MasterSwitch({
 }: MasterSwitchProps) {
   const auto = useId();
   const inputId = id ?? auto;
+  const labelId = `${inputId}-label`;
   const descId = `${inputId}-desc`;
   return (
     <label htmlFor={inputId} className={cn("uv-master", className)} data-disabled={disabled || undefined}>
       <span className="uv-master-copy">
-        <span className="uv-master-label">{label}</span>
+        <span id={labelId} className="uv-master-label">{label}</span>
         {description ? (
           <span id={descId} className="uv-master-desc">
             {description}
@@ -66,6 +67,7 @@ export function MasterSwitch({
           className="uv-master-input sr-only"
           checked={checked}
           disabled={disabled}
+          aria-labelledby={labelId}
           aria-describedby={description ? descId : undefined}
           onChange={(event) => onChange(event.target.checked)}
         />

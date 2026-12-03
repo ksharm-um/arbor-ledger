@@ -5,7 +5,7 @@ import {
   ChartLine,
   FileText,
   House,
-  LayoutDashboard,
+  Inbox,
   ListChecks,
   MessagesSquare,
   Plug,
@@ -34,11 +34,12 @@ export const CLIENT_DESTINATIONS: Destination[] = [
 ];
 
 export const EMPLOYEE_DESTINATIONS: Destination[] = [
-  { href: "/employee", label: "Command Center", icon: LayoutDashboard, exact: true, group: "Operate" },
-  { href: "/employee/clients", label: "Clients", icon: Users, group: "Operate" },
-  { href: "/employee/workflows", label: "Workflows", icon: Workflow, group: "Operate" },
-  { href: "/employee/workforce", label: "AI Workforce", icon: Bot, group: "Fleet" },
-  { href: "/employee/knowledge", label: "Knowledge & Learning", icon: BookOpen, group: "Fleet" },
-  { href: "/employee/messages", label: "Messages", icon: MessagesSquare, group: "Firm" },
-  { href: "/employee/admin", label: "Firm admin", icon: Settings, group: "Firm" },
+  { href: "/employee", label: "Inbox", icon: Inbox, exact: true },
+  { href: "/employee/workflows", label: "Workflows", icon: Workflow },
+  { href: "/employee/clients", label: "Clients", icon: Users },
+  { href: "/employee/workforce", label: "Bots", icon: Bot },
+  { href: "/employee/knowledge", label: "Knowledge", icon: BookOpen },
+  { href: "/employee/admin", label: "Settings", icon: Settings },
 ];
+
+export const EMPLOYEE_MESSAGES: Destination = { href: "/employee/messages", label: "Messages", icon: MessagesSquare };

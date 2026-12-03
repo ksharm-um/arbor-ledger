@@ -5,6 +5,7 @@
  * rules, documents and the message thread. Every state of every component in both themes, with fixtures typed
  * against src/lib/types.ts. Not linked from the product navigation. API reference: docs/FRONTEND_KIT_DOMAIN.md.
  */
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Card, CardHeader, Tabs } from "@/components/ui";
@@ -14,7 +15,6 @@ import {
   BarChart,
   CashFlowTable,
   CloseChecklist,
-  DocumentPreview,
   ExceptionsList,
   ExtractionFields,
   JournalEntryTable,
@@ -50,6 +50,9 @@ import type {
   TrialBalance,
   VarianceRow,
 } from "@/lib/types";
+
+// File links use the API origin and session selected in this browser.
+const DocumentPreview = dynamic(() => import("@/components/domain/documents").then((module) => module.DocumentPreview), { ssr: false });
 
 // ───────────────────────────── fixtures: Kerrytown Coffee Roasters, November 2026 ─────────────────────────────
 const CLIENT_ID = "CL-001";

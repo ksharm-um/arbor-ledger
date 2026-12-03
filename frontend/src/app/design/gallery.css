@@ -1,0 +1,29 @@
+@media (max-width: 639px) {
+  .design-gallery :where(button, a[href], select, summary, [role="button"], [role="tab"], [role="switch"], label.uv-seg-opt, label.uv-master, label.uv-check) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .design-gallery :where(a[href]) {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .design-gallery .uv-master-ctl,
+  .design-gallery .uv-check {
+    position: relative;
+  }
+
+  .design-gallery :is(.uv-master-input, .uv-check-input) {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    clip: auto;
+    clip-path: none;
+    opacity: 0;
+    cursor: inherit;
+  }
+}

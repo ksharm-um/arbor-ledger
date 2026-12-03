@@ -71,7 +71,7 @@ export default function ClientFinancesPage() {
       <PageHeader
         eyebrow={meta.period_label}
         title="Finances"
-        subtitle="Your numbers in plain English. Click any line of a statement to see the transactions behind it."
+        subtitle="Explore your statements and the transactions behind each total."
         actions={
           <>
             {showPeriod ? (

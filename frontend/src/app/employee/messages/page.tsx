@@ -91,7 +91,7 @@ export default function MessagesPage() {
       <PageHeader
         className={HEADER}
         title="Messages"
-        subtitle="One thread per client, shared with the client portal. People and bots write in the same place."
+        subtitle="Read and reply to conversations with your clients."
         actions={
           data ? (
             unread > 0 ? (

@@ -48,7 +48,7 @@ function Lane({
       {count > 0 ? (
         <>
           {/* a lane as wide as the page (lanes stacked) lays its cards two-up */}
-          {cards.length > 0 ? <div className="mt-2 grid gap-2.5 @lg:grid-cols-2">{cards}</div> : null}
+          {cards.length > 0 ? <div className="workspace-list mt-2">{cards}</div> : null}
           {footer}
         </>
       ) : (
@@ -165,7 +165,7 @@ export function WorkBoard({
         </div>
       ) : (
         <div className="@container">
-          <div className="grid gap-x-4 gap-y-7 @3xl:grid-cols-3">
+          <div className="space-y-6">
             <Lane
               title="Needs you"
               tone="amber"
@@ -190,7 +190,7 @@ export function WorkBoard({
               ))}
             </Lane>
             <Lane
-              title="Waiting on client / blocked"
+              title="Waiting or on hold"
               tone={stopped.length > 0 ? "rose" : "blue"}
               count={held.length + requestCount}
               empty="Nothing is waiting on a client or blocked."

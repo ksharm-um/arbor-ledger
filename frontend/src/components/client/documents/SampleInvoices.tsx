@@ -2,11 +2,11 @@
 
 import { Eye, FileText, Send } from "lucide-react";
 import { Button, ErrorState, Skeleton } from "@/components/ui";
-import { EmptyLine, Section, WorkingBorder } from "@/components/fx";
+import { EmptyLine } from "@/components/fx";
 import { cn, dateTime, money, readableText, timeAgo } from "@/lib/format";
 import type { Doc, SampleDoc } from "@/lib/types";
 import { DocStatusChip } from "./DocumentFacts";
-import { docView, isBeingRead, type DocView } from "./helpers";
+import { docView, type DocView } from "./helpers";
 
 /** Shown on the follow-up sample only when its own scenario text does not already mention the order. */
 function orderHint(sample: SampleDoc, samples: SampleDoc[]): string | null {
@@ -18,12 +18,8 @@ function orderHint(sample: SampleDoc, samples: SampleDoc[]): string | null {
   return `Best sent after "${first.title}", so what the firm learns there is reused here.`;
 }
 
-/**
- * Narrow columns: one row that scrolls sideways, each card most of the width so the next one shows at the edge (four
- * stacked cards would push the documents table far down). Two columns from @xl, four from @5xl.
- */
-const LIST = "flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 @xl:grid @xl:grid-cols-2 @xl:overflow-visible @xl:pb-0 @5xl:grid-cols-4";
-const ITEM = "w-[85%] max-w-80 shrink-0 snap-start @xl:w-auto @xl:max-w-none";
+const LIST = "divide-y divide-line";
+const ITEM = "min-w-0";
 
 function SampleCard({
   sample,
@@ -46,18 +42,15 @@ function SampleCard({
   onSend: () => void;
   onView: (doc: Doc) => void;
 }) {
-  // a light on the border while Document Intelligence is reading the copy that was sent (and only then: once the
-  // fields are out, the document may be waiting on a person, which the status line says)
-  const working = Boolean(sent && isBeingRead(sent));
   return (
-    <li className={cn("min-w-0", ITEM)}>
-      <WorkingBorder active={working} className="h-full" label={`Document Intelligence is reading ${sample.title}`}>
-        <article className="ui-card flex h-full min-w-0 flex-col p-4">
+    <li className={ITEM}>
+      <article className="grid items-center gap-x-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div>
           <p className="ui-label">{sample.title}</p>
           <p className="mt-1.5 text-sm font-medium leading-5 tracking-tight text-ink">{sample.vendor}</p>
           <p className="mt-0.5 font-mono text-[0.8125rem] leading-5 tabular-nums tracking-[-0.02em] text-ink">{money(sample.amount)}</p>
 
-          <p className="mt-3 flex-1 border-t border-line pt-3 text-[0.8125rem] leading-5 text-ink-2">
+          <p className="mt-1 text-[0.8125rem] leading-5 text-ink-2">
             {readableText(sample.scenario || sample.description)}
           </p>
           {hint ? <p className="mt-2 text-xs leading-4 text-ink-3">{hint}</p> : null}
@@ -70,6 +63,7 @@ function SampleCard({
             </p>
           ) : null}
 
+        </div>
           {/* four cards carry the same buttons: each is named by its sample, so a screen reader knows which one it sends */}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button
@@ -90,7 +84,7 @@ function SampleCard({
             ) : null}
           </div>
         </article>
-      </WorkingBorder>
+
     </li>
   );
 }
@@ -131,10 +125,7 @@ export function SampleInvoices({
   }
 
   return (
-    <Section
-      title="No invoice handy? Try a sample"
-      description="Each one takes a different path through the firm. Send one and watch it move, step by step."
-    >
+    <>
       <div className="@container">
         {samples && samples.length > 0 ? (
           <ul className={LIST}>
@@ -171,6 +162,6 @@ export function SampleInvoices({
           </div>
         )}
       </div>
-    </Section>
+    </>
   );
 }

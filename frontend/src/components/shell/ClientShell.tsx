@@ -63,7 +63,7 @@ function TopNav({ items, pathname }: { items: NavItem[]; pathname: string }) {
                       layoutId="arbor-client-nav"
                       aria-hidden="true"
                       transition={NAV_GLIDE}
-                      className="absolute inset-0 rounded-[var(--r-ctl)] border border-line bg-surface shadow-card"
+                      className="absolute inset-0 rounded-[var(--r-ctl)] bg-accent-soft"
                     />
                   ) : null}
                   {/* labels sit above the pill, so it passes behind them while it travels */}
@@ -116,7 +116,7 @@ function TabBar({ items, pathname }: { items: NavItem[]; pathname: string }) {
                       layoutId="arbor-client-tabs"
                       aria-hidden="true"
                       transition={NAV_GLIDE}
-                      className="absolute inset-x-[22%] -top-px h-0.5 rounded-full bg-ink"
+                      className="absolute inset-x-[22%] -top-px h-0.5 rounded-full bg-accent"
                     />
                   ) : null}
                   <span className="relative">

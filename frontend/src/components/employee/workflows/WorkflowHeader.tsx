@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowRight, Ban, ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, Ban, RefreshCw, RotateCcw } from "lucide-react";
 import { ActorChip, DriverBadge, Marker, Money, StatusChip } from "@/components/domain";
-import { BotFlow, flowFromWorkflow, WhoseMove, WorkingRow } from "@/components/fx";
-import { Button, ConfirmDialog, IconButton, LinkButton, ProgressBar } from "@/components/ui";
+import { WhoseMove, WorkingRow } from "@/components/fx";
+import { Button, ConfirmDialog, Disclosure, IconButton, LinkButton, ProgressBar } from "@/components/ui";
 import { usePortal, useToast } from "@/components/providers/portal";
 import { employeeApi } from "@/lib/api";
 import { BOTS, isBotId } from "@/lib/bots";
@@ -46,98 +46,6 @@ function useNow(intervalMs: number): number {
   return now;
 }
 
-/** At an edge of the steps rail with more steps beyond it: the strip under the scroll button, then the fade. */
-const RAIL_CLEAR = "1.75rem";
-const RAIL_FADE = "4.5rem";
-
-/**
- * The steps across the top. One row; on a narrow screen the row scrolls sideways inside its own wrapper and opens
- * on the step the workflow is on. An edge with more steps beyond it fades out and carries a small scroll button, so
- * a cut-off step reads as "more this way" rather than as broken text.
- */
-function StepsRail({ workflow }: { workflow: Workflow }) {
-  const wrap = useRef<HTMLDivElement>(null);
-  const flow = useMemo(() => flowFromWorkflow({ steps: workflow.steps }, { viewer: "employee" }), [workflow.steps]);
-  const [more, setMore] = useState({ before: false, after: false });
-
-  const scroller = useCallback((): HTMLElement | null => {
-    const node = wrap.current?.firstElementChild;
-    return node instanceof HTMLElement ? node : null;
-  }, []);
-
-  // which edges have steps beyond them, kept current while the rail scrolls or the page resizes
-  useEffect(() => {
-    const el = scroller();
-    if (!el) return;
-    const measure = () => {
-      const max = el.scrollWidth - el.clientWidth;
-      const next = { before: max > 1 && el.scrollLeft > 1, after: max > 1 && el.scrollLeft < max - 1 };
-      setMore((prev) => (prev.before === next.before && prev.after === next.after ? prev : next));
-    };
-    measure();
-    el.addEventListener("scroll", measure, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(el);
-    if (el.firstElementChild) observer?.observe(el.firstElementChild);
-    return () => {
-      el.removeEventListener("scroll", measure);
-      observer?.disconnect();
-    };
-  }, [scroller, flow.nodes.length]);
-
-  useEffect(() => {
-    const el = scroller();
-    const current = wrap.current?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (!el || !current) return;
-    if (el.scrollWidth <= el.clientWidth + 1) return;
-    el.scrollLeft = Math.max(0, current.offsetLeft - (el.clientWidth - current.offsetWidth) / 2);
-  }, [scroller, flow.activeId]);
-
-  const page = (direction: 1 | -1) => {
-    const el = scroller();
-    if (!el) return;
-    const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollBy({ left: direction * Math.max(160, el.clientWidth * 0.6), behavior: reduce ? "auto" : "smooth" });
-  };
-
-  // a mask, not an overlay: the fade works on any background and never covers a control
-  const mask =
-    more.before || more.after
-      ? `linear-gradient(to right, ${more.before ? `transparent ${RAIL_CLEAR}, black ${RAIL_FADE}` : "black, black"}, ${
-          more.after ? `black calc(100% - ${RAIL_FADE}), transparent calc(100% - ${RAIL_CLEAR})` : "black"
-        })`
-      : undefined;
-
-  return (
-    <div className="relative min-w-0">
-      <div ref={wrap} className="min-w-0" style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}>
-        <BotFlow nodes={flow.nodes} activeId={flow.activeId} orientation="horizontal" viewer="employee" label={`${workflow.type_label} steps`} className="pb-1" />
-      </div>
-      {more.before ? (
-        <IconButton
-          label="Show earlier steps"
-          variant="outline"
-          size="sm"
-          icon={<ChevronLeft />}
-          onClick={() => page(-1)}
-          className="absolute left-0 top-0"
-        />
-      ) : null}
-      {more.after ? (
-        <IconButton
-          label="Show later steps"
-          variant="outline"
-          size="sm"
-          icon={<ChevronRight />}
-          onClick={() => page(1)}
-          className="absolute right-0 top-0"
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/** What a pending decision that blocks the workflow is about, as the status line says it. */
 function blockedLead(decision: Approval): { lead: string; body: string | null } {
   if (decision.kind === "bank_change_verification") return { lead: "Blocked: bank details need verification", body: null };
   return { lead: "Blocked until you decide", body: readableText(decision.title) };
@@ -182,7 +90,7 @@ function NowLine({
   const waited = waitedFor(step?.started_at ?? workflow.updated_at, now);
   const status = workflow.status;
 
-  // A paused workflow waits on a paused bot (or the emergency pause): resuming that bot in AI Workforce puts the
+  // A paused workflow waits on a paused bot (or the emergency pause): resuming that bot in Bots puts the
   // workflow back in flight on its own. The roster says whether the pause is still on.
   const paused = status === "paused";
   const stageTask = paused ? (tasks.find((row) => row.stage === workflow.stage) ?? null) : null;
@@ -254,10 +162,10 @@ function NowLine({
       !pauseOn
         ? "No bot will pick it up until it is resumed."
         : systemPaused
-          ? "The emergency pause is on, so no bot starts new work. Resume all bots in AI Workforce and this workflow continues on its own."
+          ? "The emergency pause is on, so no bot starts new work. Resume all bots in Bots and this workflow continues on its own."
           : name
-            ? `${name} is paused in AI Workforce, so no bot picks up this step. Resume ${name} there and this workflow continues on its own.`
-            : "Its bot is paused in AI Workforce. Resume that bot there and this workflow continues on its own.",
+            ? `${name} is paused in Bots, so no bot picks up this step. Resume ${name} there and this workflow continues on its own.`
+            : "Its bot is paused in Bots. Resume that bot there and this workflow continues on its own.",
     );
     // while the pause is on, Resume here is refused: the way on is to resume the bot (its inspector opens from the link)
     action = pauseOn ? (
@@ -267,7 +175,7 @@ function NowLine({
         iconRight={<ArrowRight />}
         href={pausedBot && !systemPaused ? `/employee/workforce#${pausedBot}` : "/employee/workforce"}
       >
-        Open AI Workforce
+        Open Bots
       </LinkButton>
     ) : retryable ? (
       retryButton("Resume")
@@ -457,9 +365,6 @@ export function WorkflowHeader({
         </div>
       </header>
 
-      <div className="mt-7 border-t border-line pt-5">
-        <StepsRail workflow={workflow} />
-      </div>
       <NowLine
         workflow={workflow}
         tasks={tasks}
@@ -469,6 +374,20 @@ export function WorkflowHeader({
         retryBusy={retry.busy}
         onRetry={() => void runRetry()}
       />
+      <div className="mt-4">
+        <Disclosure title="Workflow steps">
+          <ol className="divide-y divide-line">
+            {workflow.steps.map((step) => (
+              <li key={step.key} aria-current={step.key === workflow.stage ? "step" : undefined} className="py-2.5">
+                <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  <span>{step.label}</span><span className="text-xs text-ink-3">{step.status}</span>
+                </p>
+                <p className="mt-0.5 text-xs text-ink-3">{isBotId(step.actor) ? BOTS[step.actor].name : step.actor}{step.summary ? ` · ${readableText(step.summary)}` : ""}</p>
+              </li>
+            ))}
+          </ol>
+        </Disclosure>
+      </div>
 
       <ConfirmDialog
         open={confirmCancel}

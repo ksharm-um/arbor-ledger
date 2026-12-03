@@ -50,7 +50,7 @@ mkdir -p ~/arbor/bots && cp bots/0*.md ~/arbor/bots/
 
 ## 3. Give Arbor Chief of Staff the token, safely
 
-Start Arbor Ledger (`./dev.sh`) and open **Firm admin → Integrations**. Leave **Public base URL** empty: the **Brief
+Start Arbor Ledger (`./dev.sh`) and open **Settings → Integrations**. Leave **Public base URL** empty: the **Brief
 URL** then starts with `http://127.0.0.1:8000`. Copy the **bot token** (it starts with `arb_`).
 
 Never paste the token into a chat. Grok Bot's secure secret card keeps it hidden. Send this to **Arbor Chief of Staff**:
@@ -73,7 +73,7 @@ commands a routine runs on your Mac, approve them.
 
 ## 5. Connect the routines to Arbor Ledger
 
-Open each routine in Grok Bot. Its **Webhook** section shows **POST to** and **key**. In Arbor Ledger, **Firm admin →
+Open each routine in Grok Bot. Its **Webhook** section shows **POST to** and **key**. In Arbor Ledger, **Settings →
 Integrations → Grok Bot routines**, paste them into the matching routine (Bill to Pay, Month-end Close), save, and press
 **Send test webhook**. The AI mode then reads "Grok Bot routines".
 

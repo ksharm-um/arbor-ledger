@@ -5,7 +5,7 @@ import { Badge, TONE_CLASS } from "@/components/ui";
 import { GUARDRAILS } from "@/lib/bots";
 import { DRIVERS, driverName, isDriverKey } from "@/lib/drivers";
 import { titleCase } from "@/lib/format";
-import { useTheme } from "@/lib/theme";
+import { useAudience } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { AiMode, ApprovalKind, Driver, GuardrailClass, Health } from "@/lib/types";
 import type { Tone } from "./shared";
@@ -309,8 +309,8 @@ export function statusInfo(kind: StatusKind, status: string, viewer?: "client" |
  * preview of it inside the firm's portal) is drawn in "paper", the firm's portal in "console".
  */
 export function useStatusViewer(viewer?: "client" | "employee"): "client" | "employee" {
-  const theme = useTheme();
-  return viewer ?? (theme === "paper" ? "client" : "employee");
+  const audience = useAudience();
+  return viewer ?? audience;
 }
 
 /**

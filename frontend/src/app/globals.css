@@ -3,17 +3,13 @@
 @import "../styles/vendor-magicui.css";
 @import "../styles/vendor-registry.css";
 @import "../styles/vendor-uiverse.css";
+@import "../styles/workspace.css";
 
 /*
  * Arbor Ledger design system.
  *
- * Two themes, one set of semantic tokens:
- *   data-theme="paper"    light: off-white canvas, white surfaces, black controls, green accent  (client portal)
- *   data-theme="console"  dark: near-black canvas, one lime signal colour                        (employee portal, landing)
- *
- * Colour carries one meaning everywhere: whose move it is.
- *   accent / ok = the machine is handling it     warn   = waiting on the firm's employee
- *   info        = waiting on the client          danger = blocked
+ * The portals use the system appearance defined in workspace.css. The paper and console palettes
+ * are available to the component gallery and source-document previews.
  *
  * Tailwind's default palette is removed on purpose: only the semantic utilities below exist
  * (bg-surface, text-ink-2, border-line, text-warn-fg ...), so nothing can drift back to stock slate/blue.
@@ -33,9 +29,9 @@
   --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
 
   --animate-fade-in: fade-in 0.2s ease-out both;
-  --animate-slide-in-right: slide-in-right 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-in-right: slide-in-right 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-slide-up: slide-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
-  --animate-rise: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-rise: rise 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
   --animate-ping-slow: ping-slow 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
   --animate-scan: scan 2.4s cubic-bezier(0.76, 0, 0.24, 1) infinite;
@@ -46,8 +42,8 @@
 
 /* `inline` so utilities read the runtime variables where they are used (theme scopes can nest). */
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", var(--font-geist-mono), Menlo, monospace;
   /* one typeface: there is no display or serif family (the old display alias pointed at Geist, which text inherits) */
 
   /* surfaces */
@@ -146,7 +142,6 @@
 }
 
 /* ───────────────────────────── theme: paper (default) ───────────────────────────── */
-:root,
 [data-theme="paper"] {
   --canvas: #f6f6f4;
   --surface: #ffffff;

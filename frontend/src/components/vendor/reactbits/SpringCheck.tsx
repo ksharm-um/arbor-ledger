@@ -80,7 +80,7 @@ const SpringCheck: React.FC<SpringCheckProps> = ({
   fontSize = 14,
   bounce = 0.2,
   strikeLag = 0.12,
-  doneOpacity = 0.42,
+  doneOpacity = 0.75,
   strike = 'left',
   ariaLabel,
   className = ''

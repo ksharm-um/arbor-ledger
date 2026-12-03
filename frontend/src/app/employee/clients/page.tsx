@@ -87,7 +87,7 @@ export default function ClientsPage() {
   const [health, setHealth] = useState<HealthFilter>("all");
   const [sort, setSort] = useState<SortKey>("attention");
   // the list opens as cards, as it always has; the dense table (a two-line list on a phone) is one click away
-  const [view, setView] = useState<ViewMode>("cards");
+  const [view, setView] = useState<ViewMode>("table");
   // "Start month-end close" in the header and "Start close" on a table row open the same dialog
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeClient, setCloseClient] = useState<string | null>(null);

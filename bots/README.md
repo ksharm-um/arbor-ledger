@@ -4,7 +4,7 @@ Arbor Ledger is a fictional AI-native accounting firm (client accounting service
 
 Each bot file is used twice, unchanged:
 1. In Grok Bot, as that role's standing instructions. Arbor Chief of Staff reads the file from `~/arbor/bots/` on your Mac whenever a routine run acts as that role, and each specialist Bot keeps its own file.
-2. Loaded by the backend (`backend/app/bots.py`) as the system prompt for the same role when the app orchestrates through the Grok API. The backend puts a short common preamble of non-negotiable rules in front of it and changes nothing else. The employee portal serves the same text as each bot's template under AI Workforce.
+2. Loaded by the backend (`backend/app/bots.py`) as the system prompt for the same role when the app orchestrates through the Grok API. The backend puts a short common preamble of non-negotiable rules in front of it and changes nothing else. The employee portal serves the same text as each bot's template under Bots.
 
 All business data in the demo is fictional. No real money moves: payments, payroll and bank connections are simulated.
 
@@ -39,7 +39,7 @@ What is identical in all three: every action is a call to the same tool registry
 
 What differs, stated plainly: in `sim` no language model reads the document or chooses anything; in `api` the bots are prompts run by the backend, not Grok Bot teammates; only `native` uses Grok Bot itself.
 
-Driver selection (Firm admin > Integrations, or `BOT_DRIVER` in `backend/.env`): `auto` picks `native` for a workflow whose routine has a webhook URL saved, otherwise `api` when an xAI key is set, otherwise `sim`. Forcing `native` or `api` without the configuration falls back the same way. Each workflow records the driver it ran under and shows it in the UI.
+Driver selection (Settings > Integrations, or `BOT_DRIVER` in `backend/.env`): `auto` picks `native` for a workflow whose routine has a webhook URL saved, otherwise `api` when an xAI key is set, otherwise `sim`. Forcing `native` or `api` without the configuration falls back the same way. Each workflow records the driver it ran under and shows it in the UI.
 
 ```
 client portal: upload invoice          employee portal: Start close
@@ -71,7 +71,7 @@ Grok Bot has no public API for creating Bots or routines. A person does the foll
 How it fits together: both routines belong to Arbor Chief of Staff, and every run executes on your Mac. A run reaches Arbor Ledger at `http://127.0.0.1:8000`, reads the token from `~/.arbor/env`, and does every stage itself, acting as the role the brief names and following that role's file in `~/arbor/bots/`. The gateway still holds each role to its own tools, by the bot id sent with every call. The six specialist Bots hold the role instructions and can be chatted with, but they run on their own computers and cannot reach your Mac, so they are never handed a stage. No tunnel is needed.
 
 ### Step 1. Start Arbor Ledger and collect two values
-Start the app (`./dev.sh`, see [`SETUP.md`](../SETUP.md)). Sign in as an employee and open Firm admin > Integrations:
+Start the app (`./dev.sh`, see [`SETUP.md`](../SETUP.md)). Sign in as an employee and open Settings > Integrations:
 1. Leave **Public base URL** empty. The **Brief URL**, **Tools URL** and **MCP server URL** then start with `http://127.0.0.1:8000` (or the port the API runs on). That base is `ARBOR_BASE_URL`.
 2. Copy the **bot token** (a generated token starts with `arb_`). This is `ARBOR_BOT_TOKEN`.
 
@@ -139,7 +139,7 @@ Send the prompt inside [`routine-ap-invoice.md`](routine-ap-invoice.md) to Arbor
 ### Step 5. Paste "POST to" and "key" into Arbor Ledger
 Open each routine in Grok Bot. Its Webhook section shows three fields: "POST to" (the URL), "key", and "header" (`Authorization: Bearer <key>`).
 
-In Arbor Ledger > Firm admin > Integrations > Grok Bot routines there is one entry per routine:
+In Arbor Ledger > Settings > Integrations > Grok Bot routines there is one entry per routine:
 
 | Arbor Ledger routine | Paste "POST to" into | Paste "key" into | Same setting in `backend/.env` |
 |---|---|---|---|
@@ -152,7 +152,7 @@ Save, leave the driver on `auto` (or set `native`), and press **Send test webhoo
 On the same page, set **Grok Bot timeout** to 120 seconds (the default is 45). A run takes 15 to 20 seconds to make its first call, and longer when Grok Bot is busy. If no call arrives before the timeout, the app hands the step to the Grok API (or the Simulation), so a demo never stalls. Once the run has made a call, the workflow stays with Grok Bot: if the run stops without finishing the step, the workflow waits for an employee, who can retry it or cancel it. A bot's stop is never overridden.
 
 - Bill to Pay: sign in as the client (Maya Okafor, Kerrytown Coffee Roasters), open Documents, and send the sample Green coffee invoice ($4,024.00). Watch the run in the Arbor Chief of Staff chat and the workflow in the employee portal. Then authorize the payment in the client's To-do; a second webhook fires and the next run finishes the workflow.
-- Month-end Close: sign in as the employee (Jordan Reyes), open the Command Center and press Start month-end close for Kerrytown Coffee Roasters, November 2026.
+- Month-end Close: sign in as the employee (Jordan Reyes), open the Inbox and press Start month-end close for Kerrytown Coffee Roasters, November 2026.
 - The other samples exercise the other gates: the Espresso machine invoice (capitalization flag; the employee corrects it and a rule is learned), the Packaging invoice with new bank details (changed bank details plus a hidden instruction: blocked) and the Coffee grinder invoice (sent after the espresso machine, it reuses the learned rule).
 
 ### Optional: a Bot on another machine
@@ -176,7 +176,7 @@ Limits to plan for (Grok Bot): 50 routines per Bot (this setup uses 2), 300 runs
 
 ## Tool scope
 
-The gateway rejects any call to a tool outside the calling bot's row, read-only tools included, whichever driver makes the call. The rows below are the backend registry (`backend/app/tool_handlers.py`) and each bot file's front matter; AI Workforce shows the same lists.
+The gateway rejects any call to a tool outside the calling bot's row, read-only tools included, whichever driver makes the call. The rows below are the backend registry (`backend/app/tool_handlers.py`) and each bot file's front matter; Bots shows the same lists.
 
 | Bot | Tools |
 |---|---|
@@ -191,7 +191,7 @@ The gateway rejects any call to a tool outside the calling bot's row, read-only 
 - `escalate` is in every row: any bot can stop the line at any stage. The workflow goes to an employee with the bot's reason, and no bot can clear it. If the workflow already waits on an employee, `escalate` answers "Already waiting on an employee - nothing more to do."
 - `handoff` goes only to the bot that owns the workflow's next stage. A stage's final tool already moves the workflow on, so most stages need no handoff at all.
 - `book_meeting` is used only by the client portal's assistant, never inside a workflow.
-- Redirect > Reassign in AI Workforce follows the same rule: a step can go only to a bot that holds every tool the step needs. The dialog offers only those bots, and the backend refuses any other with a message that names the missing tools.
+- Redirect > Reassign in Bots follows the same rule: a step can go only to a bot that holds every tool the step needs. The dialog offers only those bots, and the backend refuses any other with a message that names the missing tools.
 
 Tool scope is the first check, not the only one. Behind every tool the backend enforces conditions no bot can skip: a journal entry must balance to the cent and use accounts from the chart; an approval is bound to a hash of the proposed action, so a payment whose payee, amount or bank account changes after authorization must be authorized again; a rule is published only against an approved learning approval.
 

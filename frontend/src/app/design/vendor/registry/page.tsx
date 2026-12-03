@@ -345,7 +345,7 @@ function Bench({ theme }: { theme: ThemeName }) {
                   >
                     <span className="flex items-center gap-2">
                       {item.label}
-                      <span className="ui-mono text-[11px] text-ink-4">{item.count}</span>
+                      <span className="ui-mono text-[11px] text-ink-3">{item.count}</span>
                     </span>
                   </button>
                 ))}
@@ -364,7 +364,7 @@ function Bench({ theme }: { theme: ThemeName }) {
               {BOTS.slice(0, 4).map((bot) => (
                 <div key={bot.id} data-id={bot.id} className="w-full cursor-default px-3 py-2">
                   <div className="flex w-full items-center gap-3 text-sm">
-                    <span className="ui-mono text-xs text-ink-4">{bot.number}</span>
+                    <span className="ui-mono text-xs text-ink-3">{bot.number}</span>
                     <span className="font-medium text-ink">{bot.name}</span>
                     <span className="text-ink-3">{bot.role}</span>
                   </div>
@@ -391,7 +391,7 @@ function Bench({ theme }: { theme: ThemeName }) {
                 aria-label="Send"
                 disabled={!question.trim()}
                 onClick={ask}
-                className="ui-iconbtn ui-iconbtn-sm bg-invert text-on-invert hover:bg-invert hover:text-on-invert disabled:border-line disabled:bg-well disabled:text-ink-4 disabled:opacity-100"
+                className="ui-iconbtn ui-iconbtn-sm bg-invert text-on-invert hover:bg-invert hover:text-on-invert disabled:border-line disabled:bg-well disabled:text-ink-3 disabled:opacity-100"
               >
                 <ArrowUp className="size-4" aria-hidden="true" />
               </button>
@@ -426,14 +426,14 @@ function Bench({ theme }: { theme: ThemeName }) {
 
       {/* ── cmdk command ── */}
       <Section label="Command (cmdk)" note="Primitives for the ⌘K palette. Goes inside the app's Modal.">
-        <Command label="Command palette" className="h-auto border border-line-2 shadow-pop">
+        <Command defaultValue="unselected" label="Command palette" className="h-auto border border-line-2 shadow-pop">
           <CommandInput placeholder="Jump to a bill, a vendor or a bot…" />
           <CommandList>
             <CommandEmpty>Nothing matches. Try a vendor name or a workflow id.</CommandEmpty>
             <CommandGroup heading="Go to">
-              <CommandItem onSelect={() => setLastCommand("Command Center")}>
+              <CommandItem value="inbox" onSelect={() => setLastCommand("Inbox")}>
                 <LayoutDashboard />
-                Command Center
+                Inbox
                 <CommandShortcut>G C</CommandShortcut>
               </CommandItem>
               <CommandItem onSelect={() => setLastCommand("Open bills")}>
@@ -479,12 +479,12 @@ function Bench({ theme }: { theme: ThemeName }) {
                 {stage === 4 ? "Employee review" : stage > 4 ? "Automated" : "In progress"}
               </Tag>
             </div>
-            <Stepper value={stage} onValueChange={setStage}>
+            <Stepper value={stage} onValueChange={setStage} className="flex-wrap gap-y-2">
               {STAGES.map((name, index) => (
                 <StepperItem key={name} step={index + 1} loading={index + 1 === 3} className="not-last:flex-1">
                   <StepperTrigger className="rounded-[var(--r-ctl)]">
                     <StepperIndicator />
-                    <StepperTitle>{name}</StepperTitle>
+                    <StepperTitle className="whitespace-nowrap">{name}</StepperTitle>
                   </StepperTrigger>
                   {index < STAGES.length - 1 ? <StepperSeparator className="mx-3" /> : null}
                 </StepperItem>
@@ -768,7 +768,7 @@ function Bench({ theme }: { theme: ThemeName }) {
               <div className="grid min-h-0 flex-1 grid-cols-7 gap-1.5">
                 {BOTS.map((bot) => (
                   <div key={bot.id} className="flex flex-col justify-between rounded-[var(--r-ctl)] border border-line bg-well p-2">
-                    <span className="ui-mono text-[10px] text-ink-4">{bot.number}</span>
+                    <span className="ui-mono text-[10px] text-ink-3">{bot.number}</span>
                     <span className="h-1 w-full rounded-full bg-accent" style={{ opacity: 0.35 + (Number(bot.number) % 4) * 0.2 }} />
                   </div>
                 ))}

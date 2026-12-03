@@ -114,13 +114,13 @@ To play the workflows against the API you are running instead, give its address:
 cd backend && uv run python scripts/e2e_demo.py http://127.0.0.1:8000
 ```
 
-Given an address, the script first resets that server's demo data, the same as **Employee portal → Firm admin → Demo
+Given an address, the script first resets that server's demo data, the same as **Employee portal → Settings → Demo
 controls → Reset demo data**, so it always starts from the same state (`--no-reset` skips that). The data the run
 leaves behind stays on that server; reset it again before you demo.
 
 ## 5. Connect Grok
 
-Everything here is set in **Employee portal → Firm admin → Integrations**. It takes effect immediately, with no
+Everything here is set in **Employee portal → Settings → Integrations**. It takes effect immediately, with no
 restart. (The same values can go in `backend/.env`; copy `backend/.env.example` to start.)
 
 There are three ways the bots can be driven. The app picks the best one that is configured, and labels which is running:
@@ -133,7 +133,7 @@ There are three ways the bots can be driven. The app picks the best one that is 
 
 ### 5a. Grok API (two minutes)
 
-1. Firm admin → Integrations → paste the xAI API key and save it.
+1. Settings → Integrations → paste the xAI API key and save it.
 2. Press **Test Grok API**. The result appears next to the button.
 3. The AI mode shown in the portals changes from "Simulation (no API key)" to "Grok API". Send another sample invoice to see it run.
 
@@ -144,7 +144,7 @@ Both routines belong to the Bot **Arbor Chief of Staff**, and every run executes
 brief names and following that role's file in `~/arbor/bots/`. The six specialist Bots hold the role instructions, but
 they run on their own computers and cannot reach this Mac. No tunnel is needed.
 
-1. Firm admin → Integrations: leave **Public base URL** empty. The **Brief URL** and **Tools URL** then start with
+1. Settings → Integrations: leave **Public base URL** empty. The **Brief URL** and **Tools URL** then start with
    `http://127.0.0.1:8000`, and the page shows the **bot token**.
 2. Create the Bots in Grok Bot, by hand or with one message to your primary Bot:
    [`bots/GROK_BOT_QUICK_SETUP.md`](bots/GROK_BOT_QUICK_SETUP.md) has the message, and
@@ -195,7 +195,7 @@ Open the client portal and the employee portal side by side.
 
 **Month-end Close** (started from the employee app)
 
-1. Employee → Command Center → **Start month-end close** → Kerrytown Coffee Roasters.
+1. Employee → Inbox → **Start month-end close** → Kerrytown Coffee Roasters.
 2. The bots reconcile the bank feed and ask the client about one payment they cannot identify.
    Client → To-do → answer it.
 3. Employee → open the sign-off package (reconciliation, checklist, variances, adjusting entries) → **Sign off and
@@ -203,7 +203,7 @@ Open the client portal and the employee portal side by side.
    and signing off records it as resolved, with a note to dispute the charge with the vendor.
 4. Client → Finances: November is closed, with a plain-English summary.
 
-Start again from clean data any time: **Firm admin → Demo controls → Reset demo data**.
+Start again from clean data any time: **Settings → Demo controls → Reset demo data**.
 
 ## 7. Where things are
 
@@ -244,7 +244,7 @@ The two-terminal equivalent is in section 3.
 **The page loads with a plain system font.** The typeface is downloaded once, the first time the frontend starts. Start
 it once while online.
 
-**The data looks wrong or half-finished.** Reset it: Firm admin → Demo controls → Reset demo data. To wipe everything,
+**The data looks wrong or half-finished.** Reset it: Settings → Demo controls → Reset demo data. To wipe everything,
 including saved keys, stop the servers and delete `backend/data/`; it is rebuilt on the next start.
 
 **Files named `arbor_ledger 2.xlsx` appear.** The folder is inside a file-sync service. Move the project out of it.

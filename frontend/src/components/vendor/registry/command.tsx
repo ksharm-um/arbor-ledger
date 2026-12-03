@@ -148,7 +148,7 @@ function CommandShortcut({
     <span
       data-slot="command-shortcut"
       className={cn(
-        "ml-auto font-mono text-[0.6875rem] tracking-widest text-muted-foreground",
+        "ml-auto font-mono text-[0.6875rem] tracking-widest text-ink-2",
         className
       )}
       {...props}

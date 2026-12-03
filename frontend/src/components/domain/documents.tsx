@@ -20,8 +20,7 @@ function previewKind(doc: Doc): "pdf" | "image" | "other" {
 
 /**
  * The source document itself (PDF in an iframe, images inline) in a frame with a slim title bar and an
- * "Open in new tab" link. The document is paper, so the page is white in both themes. `scanning` lays a slow
- * scan line and a "Reading…" label over it while a bot is extracting.
+ * "Open in new tab" link. The document is paper, so the page is white in both themes. `scanning` labels a document while its fields are being read.
  *
  * A PDF page is drawn at the proportions of a letter page (8.5 by 11), at most as tall as the frame: the browser's
  * PDF viewer then has no room to show its own dark grey backdrop under the page, and a frame taller than the page
@@ -143,14 +142,6 @@ export function DocumentPreview({
             </div>
           )}
 
-          {scanning ? (
-            <div className="pointer-events-none absolute inset-0 overflow-hidden motion-reduce:hidden" aria-hidden="true">
-              <div
-                className="absolute inset-y-0 left-0 w-1/4 animate-scan border-r border-accent bg-linear-to-r from-transparent to-accent-soft"
-                style={{ animationDuration: "3.6s" }}
-              />
-            </div>
-          ) : null}
         </ThemeScope>
 
         {scanning ? (

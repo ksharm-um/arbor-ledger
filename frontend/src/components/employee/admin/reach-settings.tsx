@@ -160,7 +160,7 @@ export function SetupGuide({ status }: { status?: IntegrationStatus }) {
       </ol>
       <div className="mt-5">
         <LinkButton href="/employee/workforce" variant="secondary" size="sm" iconRight={<ArrowRight />}>
-          View bot templates in AI Workforce
+          View bot templates in Bots
         </LinkButton>
       </div>
     </Section>

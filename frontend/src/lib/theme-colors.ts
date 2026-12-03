@@ -116,10 +116,11 @@ const noSubscription = () => () => {};
  */
 export function useTokenColors(ref?: RefObject<Element | null>): TokenColors {
   const theme = useTheme();
+  const fallback = FALLBACK[theme === "console" ? "console" : "paper"];
   const getSnapshot = useCallback((): TokenColors => {
     const el = ref?.current ?? document.querySelector(`[data-theme="${theme}"]`) ?? document.body;
     const style = getComputedStyle(el);
-    const values = TOKEN_NAMES.map((name) => style.getPropertyValue(`--${name}`).trim() || FALLBACK[theme][name]);
+    const values = TOKEN_NAMES.map((name) => style.getPropertyValue(`--${name}`).trim() || fallback[name]);
     const key = `${theme}|${values.join("|")}`;
     let colors = tokenCache.get(key);
     if (!colors) {
@@ -127,7 +128,7 @@ export function useTokenColors(ref?: RefObject<Element | null>): TokenColors {
       tokenCache.set(key, colors);
     }
     return colors;
-  }, [theme, ref]);
-  const getServerSnapshot = useCallback((): TokenColors => FALLBACK[theme], [theme]);
+  }, [theme, ref, fallback]);
+  const getServerSnapshot = useCallback((): TokenColors => fallback, [fallback]);
   return useSyncExternalStore(noSubscription, getSnapshot, getServerSnapshot);
 }

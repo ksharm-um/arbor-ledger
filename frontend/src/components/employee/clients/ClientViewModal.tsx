@@ -67,7 +67,7 @@ function SetupSteps({ steps }: { steps: SetupStep[] }) {
 /** The frame around the preview: the client portal's light theme, with a line saying whose page it is. */
 function PreviewFrame({ clientName, children }: { clientName: string; children: ReactNode }) {
   return (
-    <ThemeScope theme="paper" className="@container overflow-hidden rounded-[var(--r-card)] border border-line-2 bg-canvas">
+    <ThemeScope theme="workspace" audience="client" className="@container overflow-hidden rounded-[var(--r-card)] border border-line-2 bg-canvas">
       <div className="flex items-center gap-3 border-b border-line bg-surface px-4 py-2.5">
         <p className="min-w-0 truncate text-xs font-medium text-ink-2">
           {clientName}

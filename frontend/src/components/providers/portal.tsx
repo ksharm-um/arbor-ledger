@@ -20,7 +20,7 @@ import {
 import { CircleAlert, CircleCheck, Info, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { API_BASE, ApiError, demoLogin, ensureSession, getSession, publicApi, setSession, subscribe } from "@/lib/api";
 import { demoNow, setDemoToday } from "@/lib/format";
-import { ThemeScope, useTheme, type ThemeName } from "@/lib/theme";
+import { ThemeScope, useSystemAppearance, useTheme, type ThemeName } from "@/lib/theme";
 import type { Client, LiveEvent, Meta, Portal, Session, User, WaitingOn } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/shell/Logo";
@@ -57,7 +57,7 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue>({ toast: () => {} });
 
-const MAX_TOASTS = 4;
+const MAX_TOASTS = 1;
 const DEFAULT_TOAST_MS = 4500;
 
 /**
@@ -90,7 +90,7 @@ function isWaitingOn(value: unknown): value is WaitingOn {
 
 /** Toasts drop in from the top edge of the stack (instant with reduced motion, like every animation). */
 const TOAST_KEYFRAMES =
-  "@keyframes arbor-toast-in{from{opacity:0;transform:translateY(-10px) scale(.985)}to{opacity:1;transform:none}}";
+  "@keyframes arbor-toast-in{from{transform:translateY(-4px)}to{transform:none}}";
 
 function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) => void }) {
   const [paused, setPaused] = useState(false);
@@ -142,7 +142,7 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
           type="button"
           aria-label="Dismiss notification"
           onClick={() => onDismiss(item.id)}
-          className="ui-iconbtn ui-iconbtn-sm -my-0.5 h-6 w-6"
+          className="ui-iconbtn ui-iconbtn-sm min-h-11 min-w-11 sm:min-h-7 sm:min-w-7"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -414,14 +414,12 @@ async function loadSession(portal: Portal): Promise<Session> {
   return session;
 }
 
-/** The theme each portal is drawn in: the client portal is light ("paper"), the employee portal dark ("console"). */
-const PORTAL_THEME: Record<Portal, ThemeName> = { client: "paper", employee: "console" };
-
 export function PortalProvider({ portal, children }: { portal: Portal; children: ReactNode }) {
+  const useSystem = useSystemAppearance();
   // The scope owns the route (`root`), so the <html> background follows it. Overlays portalled to <body> carry
   // the theme themselves (useTheme), so nothing is written to document.body any more.
   return (
-    <ThemeScope theme={PORTAL_THEME[portal]} root data-portal={portal} className="group/portal min-h-dvh bg-canvas">
+    <ThemeScope theme="workspace" audience={portal} root data-portal={portal} data-appearance={useSystem ? "system" : "light"} className="group/portal min-h-dvh bg-canvas">
       <ToastProvider>
         <PortalRuntime portal={portal}>{children}</PortalRuntime>
       </ToastProvider>

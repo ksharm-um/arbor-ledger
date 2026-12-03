@@ -3,7 +3,7 @@
 import { useId, useMemo, useState, type ComponentProps } from "react";
 import { ArrowRight, ChevronDown, ExternalLink } from "lucide-react";
 import { Button, CopyButton, Drawer, ErrorState, LinkButton, LoadingBlock } from "@/components/ui";
-import { Panel, RefText, SegmentBar, WorkingBorder, type MeterTone } from "@/components/fx";
+import { Panel, RefText, SegmentBar, type MeterTone } from "@/components/fx";
 import { ActivityFeed, DocumentPreview, Marker, StatusChip, WorkflowStepper } from "@/components/domain";
 import { usePortal } from "@/components/providers/portal";
 import { AskGrokButton } from "@/components/shell";
@@ -206,7 +206,7 @@ function StatusPanel({ story, workflow, todos }: { story: Story; workflow: Workf
   const single = todos.length === 1 ? todos[0].approval : null;
   const progress = story.steps === false ? null : progressOf(workflow);
   return (
-    <WorkingBorder active={story.live} label="The bots are working on this document now">
+    <div>
       <Panel tone={STORY_FRAME[story.tone]} role="status" aria-live="polite">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
           <p className="flex min-w-0 items-center gap-2 text-sm font-medium leading-5 tracking-tight text-ink">
@@ -249,7 +249,7 @@ function StatusPanel({ story, workflow, todos }: { story: Story; workflow: Workf
           </>
         )}
       </Panel>
-    </WorkingBorder>
+    </div>
   );
 }
 

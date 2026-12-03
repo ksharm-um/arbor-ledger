@@ -1,8 +1,7 @@
 "use client";
 
 /**
- * The two portals side by side: the client portal as a light card (a nested paper scope) and the employee portal
- * as a dark one. Each card: who it is for, a short description, a small composed preview, what you do there, the
+ * The two portals side by side: the client and employee portals in the homepage’s light palette. Each card: who it is for, a short description, a small composed preview, what you do there, the
  * demo persona with "Sign in as someone else", and the enter button. Signing in is the page's `onEnter`.
  */
 import { useId, type ReactNode } from "react";
@@ -281,10 +280,12 @@ export function Portals({
       description="The business owner sees the numbers and approves what moves money. The firm's controller supervises the bots and decides the exceptions. Pick a demo persona and step in."
     >
       <div className="grid gap-5 lg:grid-cols-2">
-        <ThemeScope theme="paper" className="flex min-w-0">
+        <ThemeScope theme="paper" audience="client" className="flex min-w-0">
           {card("client", <ClientPreview />)}
         </ThemeScope>
-        {card("employee", <EmployeePreview />)}
+        <ThemeScope theme="paper" audience="employee" className="flex min-w-0">
+          {card("employee", <EmployeePreview />)}
+        </ThemeScope>
       </div>
     </LandingSection>
   );

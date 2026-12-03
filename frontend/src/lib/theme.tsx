@@ -1,36 +1,55 @@
 "use client";
 
-import { createContext, useContext, type HTMLAttributes, type ReactNode } from "react";
+import { createContext, useContext, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
+import type { Portal } from "./types";
 
-/**
- * The two visual themes (tokens live in app/globals.css):
- *   "paper"   - warm ledger paper, ink-black controls, evergreen accent (client portal)
- *   "console" - near-black instrument console, leaf-lime signal (employee portal, landing)
- */
-export type ThemeName = "paper" | "console";
+export type ThemeName = "workspace" | "paper" | "console";
 
-const ThemeContext = createContext<ThemeName>("paper");
+const ThemeContext = createContext<ThemeName>("workspace");
+const AudienceContext = createContext<Portal>("client");
 
-/** The theme of the nearest <ThemeScope>. Overlays use it so content portaled to <body> keeps its theme. */
-export function useTheme(): ThemeName {
-  return useContext(ThemeContext);
+export const useTheme = () => useContext(ThemeContext);
+export const useAudience = () => useContext(AudienceContext);
+
+const appearanceKey = "arbor.appearance";
+
+function readSystemAppearance(): boolean {
+  try { return localStorage.getItem(appearanceKey) === "system"; }
+  catch { return false; }
 }
 
-/**
- * Sets the theme for everything inside it. Scopes can nest (a paper preview inside the console).
- * `root` marks the scope that owns the route, so the <html> background and native colour scheme follow it.
- */
+function subscribeAppearance(update: () => void) {
+  window.addEventListener("storage", update);
+  window.addEventListener(appearanceKey, update);
+  return () => {
+    window.removeEventListener("storage", update);
+    window.removeEventListener(appearanceKey, update);
+  };
+}
+
+export function useSystemAppearance() {
+  return useSyncExternalStore(subscribeAppearance, readSystemAppearance, () => false);
+}
+
+export function setSystemAppearance(enabled: boolean) {
+  try { localStorage.setItem(appearanceKey, enabled ? "system" : "light"); }
+  catch { return; }
+  window.dispatchEvent(new Event(appearanceKey));
+}
+
 export function ThemeScope({
   theme,
+  audience,
   root = false,
   children,
   ...rest
-}: Omit<HTMLAttributes<HTMLDivElement>, "children"> & { theme: ThemeName; root?: boolean; children: ReactNode }) {
+}: HTMLAttributes<HTMLDivElement> & { theme: ThemeName; audience?: Portal; root?: boolean; children: ReactNode }) {
+  const parent = useAudience();
   return (
     <ThemeContext.Provider value={theme}>
-      <div {...rest} data-theme={theme} data-theme-root={root ? theme : undefined}>
-        {children}
-      </div>
+      <AudienceContext.Provider value={audience ?? (theme === "console" ? "employee" : parent)}>
+        <div {...rest} data-theme={theme} data-theme-root={root ? theme : undefined}>{children}</div>
+      </AudienceContext.Provider>
     </ThemeContext.Provider>
   );
 }

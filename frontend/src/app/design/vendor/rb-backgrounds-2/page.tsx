@@ -400,7 +400,7 @@ export default function ReactBitsBackgrounds2Page() {
           ))}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant={preset === "placement" ? "secondary" : "ghost"} data-preset="placement" aria-pressed={preset === "placement"} onClick={() => setPreset("placement")}>
               Placement preset
             </Button>

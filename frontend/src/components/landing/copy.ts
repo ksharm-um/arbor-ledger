@@ -66,6 +66,7 @@ export interface FlowCopy {
   title: string;
   /** who starts a run and how it reaches the bot; the human actors are named as in the diagram (Client, Accountant) */
   trigger: string;
+  steps: [string, string, string];
   /** the human gate the diagram stops at, and who it waits on */
   gate: { step: string; waitsOn: "employee" | "client" };
   routine: string;
@@ -90,6 +91,7 @@ export const FLOWS: Record<FlowKey, FlowCopy> = {
   ap_invoice: {
     key: "ap_invoice",
     title: "Bill to pay",
+    steps: ["Upload the invoice.", "Review the proposed entry.", "Authorize the payment."],
     trigger: "Client uploads an invoice → webhook → Grok Bot",
     gate: { step: "review", waitsOn: "employee" },
     routine: "ap_invoice routine",
@@ -109,6 +111,7 @@ export const FLOWS: Record<FlowKey, FlowCopy> = {
   month_end_close: {
     key: "month_end_close",
     title: "Month-end close",
+    steps: ["Reconcile the accounts.", "Resolve open questions.", "Sign off and publish."],
     trigger: "Accountant starts the close → webhook → Grok Bot",
     gate: { step: "explain", waitsOn: "client" },
     routine: "month_end_close routine",

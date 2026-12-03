@@ -3,7 +3,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import { FileText, FileUp, Upload } from "lucide-react";
 import { Button } from "@/components/ui";
-import { ScanOverlay } from "@/components/fx";
+
 import { useToast } from "@/components/providers/portal";
 import { cn, fileSize } from "@/lib/format";
 
@@ -209,7 +209,7 @@ export function FileDropzone({
         </div>
       ) : null}
 
-      <ScanOverlay active={scanning} label={reading ? `Reading ${reading.name}` : undefined} />
+      {scanning && reading ? <p role="status" className="mt-2 text-sm text-ink-2">Reading {reading.name}…</p> : null}
     </div>
   );
 }

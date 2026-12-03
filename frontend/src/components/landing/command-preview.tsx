@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The hero's product preview: a composed, static miniature of the employee Command Center (rail, command bar,
+ * The hero's product preview: a composed, static miniature of the employee inbox (rail, command bar,
  * status strip, the Chief of Staff briefing, the three-lane board, the live handoff feed), drawn at a fixed design
  * size and scaled to the frame like a screenshot. Below 640px it switches to the portal's phone layout, so the
  * preview stays legible. A light travels the frame's border: the bots are at work.
@@ -13,9 +13,8 @@ import {
   BookOpen,
   Bot,
   CalendarCheck,
-  LayoutDashboard,
+  Inbox,
   Menu,
-  MessagesSquare,
   Search,
   Settings,
   Users,
@@ -24,6 +23,7 @@ import {
 } from "lucide-react";
 import { BotAvatar, GuardrailBadge, Marker } from "@/components/domain";
 import { SegmentBar, ToolCall, WhoseMove, type MeterTone, type WhoseMoveProps } from "@/components/fx";
+import { ThemeScope } from "@/lib/theme";
 import { ArborMark } from "@/components/shell/Logo";
 import { BorderBeam } from "@/components/vendor/magicui/border-beam";
 import type { BotId, GuardrailClass } from "@/lib/types";
@@ -42,25 +42,14 @@ const COMPACT_BELOW = 640;
 // ───────────────────────────── rail ─────────────────────────────
 const NAV: { group: string; items: { label: string; icon: LucideIcon; active?: boolean; count?: number }[] }[] = [
   {
-    group: "Operate",
+    group: "Workspace",
     items: [
-      { label: "Command Center", icon: LayoutDashboard, active: true },
-      { label: "Clients", icon: Users },
+      { label: "Inbox", icon: Inbox, active: true },
       { label: "Workflows", icon: Workflow, count: 2 },
-    ],
-  },
-  {
-    group: "Fleet",
-    items: [
-      { label: "AI Workforce", icon: Bot },
-      { label: "Knowledge & Learning", icon: BookOpen },
-    ],
-  },
-  {
-    group: "Firm",
-    items: [
-      { label: "Messages", icon: MessagesSquare },
-      { label: "Firm admin", icon: Settings },
+      { label: "Clients", icon: Users },
+      { label: "Bots", icon: Bot },
+      { label: "Knowledge", icon: BookOpen },
+      { label: "Settings", icon: Settings },
     ],
   },
 ];
@@ -101,7 +90,7 @@ function Rail() {
         {[
           ["Period", "November 2026"],
           ["AI mode", "Simulation"],
-          ["Date", "Mon, Nov 30, 2026"],
+          ["Date", "November 30, 2026"],
         ].map(([label, value]) => (
           <div key={label} className="flex h-8 items-center justify-between gap-3">
             <span className="font-medium text-ink-3">{label}</span>
@@ -169,9 +158,9 @@ function PageHead({ action }: { action: boolean }) {
           <span className="size-1.5 rounded-[2px] bg-accent" />
           November 2026
         </p>
-        <p className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.03em] text-ink">Command Center</p>
+        <p className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.03em] text-ink">Inbox</p>
         <p className="mt-1 text-[13px] text-ink-3">
-          Mon, Nov 30, 2026 · Signed in as <span className="text-ink-2">Jordan Reyes</span>, Controller
+          Monday, November 30, 2026 · Signed in as <span className="text-ink-2">Jordan Reyes</span>, Controller
         </p>
       </div>
       {action ? (
@@ -463,7 +452,7 @@ export function CommandPreview({ className }: { className?: string }) {
           the frame. The beam's mask hides it, but unclipped it still widens the page (sideways scroll on phones). */}
       <div className="relative overflow-hidden rounded-[16px] border border-line-2 bg-surface/60 p-1.5 shadow-float">
         <BorderBeam size={160} duration={14} />
-        <div className="overflow-hidden rounded-[11px] border border-line bg-canvas">
+        <ThemeScope theme="paper" audience="employee" className="overflow-hidden rounded-[11px] border border-line bg-canvas">
           <div
             ref={box}
             aria-hidden="true"
@@ -478,10 +467,10 @@ export function CommandPreview({ className }: { className?: string }) {
               {compact ? <CompactConsole /> : <WideConsole />}
             </div>
           </div>
-        </div>
+        </ThemeScope>
       </div>
       <figcaption className="sr-only">
-        Preview of the employee Command Center: decisions waiting on the controller, work the bots are running, workflows
+        Preview of the employee inbox: decisions waiting on the controller, work the bots are running, workflows
         waiting on clients or blocked, and the live feed of bot handoffs. Fictional data.
       </figcaption>
     </figure>

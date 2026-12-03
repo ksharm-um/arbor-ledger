@@ -1,7 +1,6 @@
 "use client";
 
 import { Cog, UserRound } from "lucide-react";
-import { BorderBeam } from "@/components/vendor/magicui/border-beam";
 import { BOTS, actorLabel, isBotId, type BotMeta } from "@/lib/bots";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -187,12 +186,7 @@ export function BotAvatar({
         <span className="sr-only text-ink">
           {meta.name} bot{stateText ? `, ${stateText.toLowerCase()}` : ""}
         </span>
-        {state === "working" ? (
-          // -inset-px puts the light on the tile's own border instead of inside it
-          <span aria-hidden="true" className="pointer-events-none absolute -inset-px rounded-[inherit]">
-            <BorderBeam size={s.beam} duration={4} />
-          </span>
-        ) : null}
+        {state === "working" ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent" /> : null}
         <StateMark state={state} size={size} />
       </span>
     );

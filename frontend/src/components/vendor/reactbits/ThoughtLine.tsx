@@ -386,7 +386,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
                         <i className="block h-[0.4em] w-[0.4em] rounded-full bg-current [animation:thought-line-pulse_1.6s_cubic-bezier(0.77,0,0.175,1)_infinite] motion-reduce:[animation-duration:2.4s]" />
                       )}
                     </span>
-                    <span className="[transition:opacity_var(--tl-settle)_ease] group-data-[done]/step:opacity-55">
+                    <span className="[transition:opacity_var(--tl-settle)_ease] group-data-[done]/step:opacity-80">
                       {text}
                     </span>
                   </div>

@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Check, Pencil, Undo2, X } from "lucide-react";
-import { Button, ConfirmDialog, type ButtonVariant } from "@/components/ui";
+import { Disclosure, Button, ConfirmDialog, type ButtonVariant } from "@/components/ui";
 import type { Decision } from "@/lib/types";
 import { EvidenceList, ExactAction, Impact, Policy, Reasons, Recommendation } from "./package-parts";
 import { DecisionBar, DocumentFlags, type ControlProps } from "./parts";
@@ -69,6 +69,7 @@ export function GenericDecision({ approval, context, detail, decision }: Control
     <>
       <div className="space-y-9 px-5 pb-8 pt-6">
         <DocumentFlags doc={detail.data?.document ?? context.document} />
+      <div className="px-5 py-3"><Disclosure title="Evidence and policy">
         <div className="grid gap-x-8 gap-y-7 @xl:grid-cols-2">
           <Reasons approval={approval} />
           <Recommendation approval={approval} />
@@ -77,6 +78,7 @@ export function GenericDecision({ approval, context, detail, decision }: Control
         </div>
         <EvidenceList approval={approval} context={context} />
         <ExactAction approval={approval} className="max-w-3xl" />
+      </Disclosure></div>
       </div>
 
       {approval.allowed_decisions.length === 0 ? (

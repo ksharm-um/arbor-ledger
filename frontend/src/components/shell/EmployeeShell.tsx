@@ -3,7 +3,7 @@
 /** Employee portal frame: navigation rail, command bar with the search palette, content area and the Ask Grok panel. */
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { CirclePause } from "lucide-react";
+import { CirclePause, MessagesSquare } from "lucide-react";
 import { useAssistant, usePortal } from "@/components/providers/portal";
 import { employeeApi } from "@/lib/api";
 import { dateFull } from "@/lib/format";
@@ -46,7 +46,7 @@ export function EmployeeShell({ children }: { children: ReactNode }) {
     : null;
 
   const nav: NavItem[] = EMPLOYEE_DESTINATIONS.map((item) =>
-    item.href === "/employee/workflows"
+    item.href === "/employee"
       ? { ...item, count: pendingDecisions, countLabel: "pending decisions", countTone: "warn" }
       : item,
   );
@@ -97,7 +97,7 @@ export function EmployeeShell({ children }: { children: ReactNode }) {
           {meta.system_paused && (
             <Link
               href="/employee/workforce"
-              title="Emergency pause is on: no bot starts new work. Open AI Workforce to resume."
+              title="Emergency pause is on: no bot starts new work. Open Bots to resume."
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 text-xs font-medium text-danger-fg transition-colors hover:bg-danger-soft"
             >
               <CirclePause className="h-4 w-4 sm:hidden" strokeWidth={1.75} aria-hidden="true" />
@@ -106,6 +106,7 @@ export function EmployeeShell({ children }: { children: ReactNode }) {
               <span className="sr-only sm:hidden">Bots paused</span>
             </Link>
           )}
+          <Link href="/employee/messages" aria-label="Messages" title="Messages" className="ui-iconbtn shrink-0"><MessagesSquare size={18} /></Link>
           <NotificationsBell
             title="Bot handoffs"
             items={handoffs.data}

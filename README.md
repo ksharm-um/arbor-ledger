@@ -8,6 +8,11 @@ with people at the signature and judgment points. Two apps share one workflow st
 | **Client portal** `/client` | Business owner (Maya, Kerrytown Coffee Roasters) | See, ask, provide, approve |
 | **Employee portal** `/employee` | Controller (Jordan) | Supervise, resolve, approve, teach |
 
+**Grokathon submission.** Follow an $8,450 espresso machine from invoice to authorized payment, then close the
+roaster’s November books. The writeup covers the seven bot templates and traces Cash Operations executing the
+authorized payment in native run `WF-2018` and the Controller publishing the signed close in `WF-2020`.
+[Read the submission writeup](docs/GROKATHON.md)
+
 Two workflows are run end to end by Grok Bot, each started by a webhook from one of the apps:
 
 1. **Bill to Pay** — the *client* uploads an invoice → extract → classify → controller review → client authorizes →
@@ -43,7 +48,7 @@ fictional dataset to `backend/data/arbor_ledger.xlsx` — the Excel workbook is 
 
 ## Connect Grok
 
-Everything can be set at runtime in **Employee portal → Firm admin → Integrations** (or in `backend/.env`,
+Everything can be set at runtime in **Employee portal → Settings → Integrations** (or in `backend/.env`,
 see `backend/.env.example`).
 
 | Driver | What drives the bots | Needs |
@@ -74,9 +79,9 @@ takes the step, so work never stalls; once Grok Bot has acted, a stop waits for 
 Open the client portal and the employee portal side by side.
 
 **Workflow 1 — Bill to Pay**
-1. Client → *Documents* → send the sample **Espresso machine invoice** ($8,450, sample S1).
+1. Client → *Documents* → *Try a sample invoice* → send the sample **Espresso machine invoice** ($8,450, sample S1).
 2. Employee → *Workflows*: the Controller bot flagged it (expensed above the $2,500 capitalization threshold).
-   Open the decision package → **Correct** → `1500 Equipment`.
+   Open the workflow → **Review decision** → **Correct** → `1500 Equipment`.
 3. Client → *To-do* → **Authorize payment**. The backend posts the entries and simulates the payment; both dashboards update.
 4. Employee: the Learning bot proposes a scoped rule with its test results → **Approve and publish**.
 5. Client → send the sample **Coffee grinder invoice** (same vendor, $3,200, sample S4): the rule is reused — it goes
@@ -86,7 +91,7 @@ Open the client portal and the employee portal side by side.
    hidden instruction is flagged and ignored.
 
 **Workflow 2 — Month-end Close**
-1. Employee → *Command Center* → **Start month-end close** for Kerrytown Coffee Roasters.
+1. Employee → *Inbox* → **Start month-end close** for Kerrytown Coffee Roasters.
 2. The bots reconcile the bank feed, auto-categorize what approved rules cover, and ask the client about one unknown
    $1,840 payment. Client → *To-do* → pick an answer.
 3. Employee → the sign-off package: reconciliation, checklist, variances, adjusting entries → **Sign off**. A possible
@@ -94,14 +99,15 @@ Open the client portal and the employee portal side by side.
    resolved, with a note to dispute the charge with the vendor.
 4. Client → *Finances*: November is closed, with a plain-English summary. Employee approves the learned rule.
 
-*Firm admin → Demo controls → Reset demo data* restores the dataset for another take.
+*Settings → Demo controls → Reset demo data* restores the dataset for another take.
 
 ## Docs
 
 | File | What it covers |
 |---|---|
 | [`SETUP.md`](SETUP.md) | step-by-step setup, connecting Grok, the demo, troubleshooting |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how it fits together (the submission write-up) |
+| [`docs/GROKATHON.md`](docs/GROKATHON.md) | submission writeup, both demo workflows and the seven bot roles |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | technical architecture, tool scopes, safeguards and data model |
 | [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | the interface rules: themes, colour, type, layout, components |
 | [`docs/UI_AUDIT.md`](docs/UI_AUDIT.md) | the audit of every button, the layout, the design and the colouring |
 | `/design` in the running app | live reference of both themes and every shared component |
@@ -131,6 +137,5 @@ docs/ARCHITECTURE.md the write-up
 
 Tests: `cd backend && uv run pytest -q`. A full run of both workflows:
 `cd backend && uv run python scripts/e2e_demo.py` starts its own private API with throwaway demo data and prints ALL OK.
-To play them against a server you are running, pass its address (`scripts/e2e_demo.py http://127.0.0.1:8000`): the
-script resets that server's demo data first (`--no-reset` skips that) and leaves its run behind, so reset again before
-a demo (Firm admin → Demo controls → Reset demo data).
+To target an existing private test instance, pass its address (`uv run python scripts/e2e_demo.py http://127.0.0.1:8017`).
+The script resets that instance’s dataset before running. The default command above creates and cleans up its own instance.

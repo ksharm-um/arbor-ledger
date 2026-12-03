@@ -13,7 +13,7 @@ import { ArborMark } from "./Logo";
 
 const HOME: Record<Portal, { href: string; label: string }> = {
   client: { href: "/client", label: "Back to Home" },
-  employee: { href: "/employee", label: "Back to Command Center" },
+  employee: { href: "/employee", label: "Back to Inbox" },
 };
 
 /** The message a thrown value carries, if any. */

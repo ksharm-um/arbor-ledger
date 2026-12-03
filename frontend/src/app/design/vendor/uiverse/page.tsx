@@ -51,7 +51,7 @@ function Section({ caption, note, children }: { caption: string; note?: string; 
 function BotRow({ number, name, task, children }: { number: string; name: string; task: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0">
-      <span className="ui-mono w-5 shrink-0 text-xs text-ink-4">{number}</span>
+      <span className="ui-mono w-5 shrink-0 text-xs text-ink-3">{number}</span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-ink">{name}</p>
         <p className="truncate text-xs text-ink-3">{task}</p>
@@ -99,14 +99,14 @@ function Specimen({ theme }: { theme: ThemeName }) {
           </BotRow>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-4">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <BarsLoader size="sm" />
             <BarsLoader />
             <BarsLoader size="lg" />
             <BarsLoader size="lg" bars={5} />
             <BarsLoader tone="ink" />
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <ScanLoader size="sm" />
             <ScanLoader />
             <ScanLoader size="lg" />
@@ -226,13 +226,13 @@ function Specimen({ theme }: { theme: ThemeName }) {
       </Section>
 
       <Section caption="HintTooltip" note="Hover or tab to each">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm text-ink-2">
+        <div className="grid grid-cols-2 items-center gap-x-4 gap-y-4 text-sm text-ink-2 sm:flex sm:flex-wrap sm:gap-x-8">
           <HintTooltip content="Posts 6 journal entries and locks November. You can reopen it for 5 days." align="start">
             <FrameButton data-hint="close">Close the books</FrameButton>
           </HintTooltip>
           <p>
             Routed as{" "}
-            <HintTooltip content="Class B: unusual entries and policy choices wait for an employee." side="bottom">
+            <HintTooltip content="Class B: unusual entries and policy choices wait for an employee." side="bottom" align="end">
               Class B
             </HintTooltip>
           </p>

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ChevronRight, ArrowRight } from "lucide-react";
 import { LinkButton } from "@/components/ui";
-import { BotChip, GuardrailBadge, Money, StatusText } from "@/components/domain";
-import { policyParts, splitPolicies, splitReasons } from "@/components/employee/workflows/helpers";
+import { BotChip, Marker, GuardrailBadge, Money, StatusText } from "@/components/domain";
+import { splitReasons } from "@/components/employee/workflows/helpers";
 import { isBotId } from "@/lib/bots";
 import { dateTime, readableText, timeAgo, titleCase } from "@/lib/format";
 import type { Approval } from "@/lib/types";
@@ -40,16 +40,6 @@ function RequestedBy({ approval }: { approval: Approval }) {
 }
 
 /** The policies that routed the decision to a person, by code ("POL-B1, POL-B2"); a policy without a code by name. */
-function policyRefs(policy: string | null | undefined): string {
-  return splitPolicies(policy)
-    .map((p) => policyParts(p).code ?? p)
-    .join(", ");
-}
-
-/**
- * One decision package waiting on a human, as a row of a ruled list (`<ul className="divide-y divide-line">`).
- * On the Command Center the same package is a `DecisionCard` in the "Needs you" lane.
- */
 export function DecisionRow({
   approval,
   showClient = true,
@@ -85,12 +75,6 @@ export function DecisionRow({
           <span className="tabular-nums" title={dateTime(a.requested_at)}>
             {timeAgo(a.requested_at)}
           </span>
-          {a.policy ? (
-            <>
-              <Dot />
-              <span className="min-w-0 font-mono text-[0.6875rem] tracking-tight">{policyRefs(a.policy)}</span>
-            </>
-          ) : null}
         </div>
       </div>
       <div className="flex shrink-0 items-center justify-between gap-4 @2xl:flex-col @2xl:items-end @2xl:gap-2">
@@ -115,40 +99,15 @@ export function DecisionRow({
  */
 export function DecisionCard({ approval }: { approval: Approval }) {
   const a = approval;
-  // the API joins the bot's reasons as "First.; Second."; the card shows the first one
-  const reason = readableText(splitReasons(a.summary)[0]) || null;
-  const policies = policyRefs(a.policy);
-  const title = readableText(a.title);
   return (
-    <article className="ui-card flex h-full flex-col p-3.5" aria-label={title}>
-      {/* these two lines wrap at a gap, never at a separator, so no dot is left hanging at a line end */}
-      <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs leading-5 text-ink-3">
-        <span className="inline-flex min-w-0 items-center gap-2">
-          <GuardrailBadge klass={a.guardrail_class} kind={a.kind} compact />
-          {titleCase(a.kind)}
-        </span>
-        {policies ? <span className="font-mono text-[0.6875rem] tracking-tight">{policies}</span> : null}
-      </p>
-      <p className="mt-1.5 text-[0.8125rem] font-medium leading-5 text-ink">{title}</p>
-      {reason ? <p className="mt-1 line-clamp-2 text-xs leading-[1.125rem] text-ink-3">{reason}</p> : null}
-      <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-5 text-ink-3">
-        <Link href={clientHref(a.client_id)} className={CLIENT_LINK}>
-          {a.client_name}
-        </Link>
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <RequestedBy approval={a} />
-          <Dot />
-          <span className="shrink-0 tabular-nums" title={dateTime(a.requested_at)}>
-            {timeAgo(a.requested_at)}
-          </span>
-        </span>
-      </p>
-      <div className="mt-auto flex items-center justify-between gap-3 pt-3">
-        {hasAmount(a) ? <Money value={a.amount} className="min-w-0 truncate font-mono text-[0.8125rem] tracking-tight text-ink" /> : <span />}
-        <LinkButton size="sm" variant="secondary" href={approvalHref(a)} iconRight={<ArrowRight />}>
-          Open decision
-        </LinkButton>
-      </div>
-    </article>
+    <Link href={approvalHref(a)} className="workspace-row">
+      <Marker tone={a.guardrail_class === "D" ? "rose" : "amber"} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{readableText(a.title)}</span>
+        <span className="mt-1 block text-xs text-ink-3">{a.client_name} · {titleCase(a.kind)}</span>
+      </span>
+      {hasAmount(a) ? <Money value={a.amount} className="text-sm font-medium" /> : null}
+      <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-3" />
+    </Link>
   );
 }

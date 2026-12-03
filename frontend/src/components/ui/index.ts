@@ -14,6 +14,7 @@ export type { BadgeTone } from "./badge";
 export { Stat, StatStrip, DeltaMark } from "./stat";
 export type { StatDelta, StatProps, StatStripColumns } from "./stat";
 
+export { Disclosure } from "./disclosure";
 export { PageHeader } from "./page-header";
 
 export { Tabs } from "./tabs";

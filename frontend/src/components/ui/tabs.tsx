@@ -207,14 +207,14 @@ export function Tabs({
   };
 
   return (
-    <div className={cn("ui-tabs relative border-b border-line", className)}>
+    <div className={cn("ui-tabs relative max-w-full", className)}>
       <div
         ref={listRef}
         role="tablist"
         aria-label={label}
         onKeyDown={onKeyDown}
         data-overflow={overflow}
-        className="ui-tabs-list group/tabs no-scrollbar relative -mb-px flex gap-1 overflow-x-auto"
+        className="ui-tabs-list group/tabs no-scrollbar relative flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-well p-1"
       >
         {tabs.map((tab) => {
           const active = tab.id === value;
@@ -231,8 +231,8 @@ export function Tabs({
               disabled={tab.disabled}
               onClick={() => choose(tab.id)}
               className={cn(
-                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-[0.84375rem] font-medium tracking-tight outline-offset-[-2px] transition-colors group-data-[fit=tight]/tabs:px-2",
-                active ? "border-ink text-ink" : "border-transparent text-ink-3 hover:border-line-2 hover:text-ink",
+                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-[0.84375rem] font-medium tracking-tight outline-offset-[-2px] transition-colors group-data-[fit=tight]/tabs:px-2",
+                active ? "bg-surface text-accent-fg shadow-card" : "text-ink-2 hover:bg-hover hover:text-ink",
                 tab.disabled && "cursor-not-allowed opacity-50 hover:border-transparent hover:text-ink-3",
               )}
             >

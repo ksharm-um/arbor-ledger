@@ -17,8 +17,8 @@ export function Guardrails() {
     <LandingSection
       id="guardrails"
       label="Guardrails"
-      title="Four classes decide who acts"
-      description="Every tool call passes one gateway. Deterministic policy picks the class from the data, and a bot can ask for a stricter class, never a looser one."
+      title="Who decides what"
+      description="Routine work can proceed automatically. A person reviews exceptions, authorizes payments and verifies changes to bank details."
     >
       <ul className="grid gap-px overflow-hidden rounded-[var(--r-card)] border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
         {CLASSES.map((klass) => {

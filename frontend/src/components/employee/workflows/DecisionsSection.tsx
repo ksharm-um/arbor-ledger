@@ -94,12 +94,11 @@ export function DecisionsSection({
       ))}
       {nothingPending && botsWorking ? (
         <EmptyLine icon={<Bot />} className="border-y border-line py-2.5">
-          <span className="font-medium text-ink-2">No decision needed right now.</span> The bots are working this workflow. A decision package appears
-          here the moment a guardrail routes something to you (class B review or a class D block).
+          <span className="font-medium text-ink-2">No decision needed right now.</span> The firm will see a request here when the next step needs review.
         </EmptyLine>
       ) : null}
       {outcome ? <Outcome data={data} /> : null}
-      {decided.length > 0 ? <DecisionHistory approvals={decided} defaultOpen={pending.length === 0} /> : null}
+      {decided.length > 0 ? <DecisionHistory approvals={decided} defaultOpen={false} /> : null}
     </section>
   );
 }

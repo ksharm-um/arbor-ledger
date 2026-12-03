@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/ui";
 import { useState, type ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Button, ConfirmDialog } from "@/components/ui";
@@ -9,7 +10,7 @@ import { usePortal } from "@/components/providers/portal";
 import { dateAbsolute, money } from "@/lib/format";
 import type { TodoItem } from "@/lib/types";
 import { daysUntil, outcomeWord, paymentFacts, policySentence, restatedOnPage } from "./helpers";
-import { checkedContent, DecisionGrid, DetailSection, DueNote, ImpactNote, Lede, PolicyNote, WhoChecked } from "./parts";
+import { checkedContent, DecisionGrid, DueNote, ImpactNote, Lede, PolicyNote, WhoChecked } from "./parts";
 import { useDecide } from "./useDecide";
 
 const CHECKED_TITLE = "Who checked this";
@@ -157,9 +158,9 @@ export function PaymentAuthorization({
       />
 
       {doc ? (
-        <DetailSection title="The invoice">
+        <Disclosure title="Source invoice">
           <DocumentPreview key={doc.id} portal="client" doc={doc} className="h-[30rem] @2xl/detail:h-[38rem]" />
-        </DetailSection>
+        </Disclosure>
       ) : null}
 
       <ConfirmDialog
