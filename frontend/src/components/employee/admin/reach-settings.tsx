@@ -143,8 +143,8 @@ export function SetupGuide({ status }: { status?: IntegrationStatus }) {
           Create the seven bots in Grok Bot from the templates in <Mono>/bots</Mono> (one markdown file per bot). Paste each file as that
           bot&apos;s instructions.
         </Step>
-        <Step n={2} title="Give Chief of Staff the tools">
-          Arbor Chief of Staff runs every stage on this Mac, acting as the bot each brief names. In <Mono>~/.arbor/env</Mono>, save the
+        <Step n={2} title="Give Chief of Staff Bot the tools">
+          The Chief of Staff Bot runs every stage on this Mac, acting as the bot each brief names. In <Mono>~/.arbor/env</Mono>, save the
           bot token and <Mono>ARBOR_BASE_URL</Mono> set to <Mono>{local}</Mono>. The other six bots keep the role instructions; they run
           elsewhere and cannot reach this Mac.
         </Step>

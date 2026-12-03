@@ -301,8 +301,8 @@ function CallbackUrls({ status }: { status: IntegrationStatus }) {
         </SettingRow>
         <SettingRow label="Bot token (Authorization: Bearer)" description="Sent with every call back. Bots without it are refused.">
           <MonoValue
-            value={revealed ? status.bot_token : status.bot_token_preview}
-            actions={
+            value={status.bot_token ? (revealed ? status.bot_token : status.bot_token_preview) : "Configured on Vercel"}
+            actions={status.bot_token ? (
               <>
                 <IconButton
                   size="sm"
@@ -313,7 +313,7 @@ function CallbackUrls({ status }: { status: IntegrationStatus }) {
                 />
                 <CopyButton value={status.bot_token} aria-label="Copy bot token" />
               </>
-            }
+            ) : undefined}
           />
         </SettingRow>
         <SettingRow label="Local runner URL" description="The in-app runner takes the same webhook when no routine is connected.">

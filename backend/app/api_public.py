@@ -37,7 +37,7 @@ def set_demo_mode(mode: str, user: dict) -> dict:
     if mode not in ("sim", "native"):
         raise HTTPException(status_code=422, detail="Choose Simulation or Grok Bot routines.")
     if mode == "native" and not settings.both_routines_ready():
-        raise HTTPException(status_code=403, detail="Open the live demo link to use both Grok Bot routines.")
+        raise HTTPException(status_code=409, detail="Connect both Grok Bot routines in Settings to turn them on.")
     if settings.get("bot_driver") != mode:
         settings.update(bot_driver=mode)
         label = "Grok Bot routines" if mode == "native" else "Simulation"

@@ -60,7 +60,7 @@ export function GrokApiSettings({
     const input: IntegrationUpdate = {};
     if (keyChanged) input.xai_api_key = key;
     if (modelChanged) input.xai_model = model;
-    const success = keyChanged && modelChanged ? "Grok API key and model saved" : keyChanged ? "Grok API key saved" : "Grok model updated";
+    const success = keyChanged && modelChanged ? "Grok API key and model saved" : keyChanged ? "Grok API key saved" : "Grok API model updated";
     const next = await save(input, success, "save");
     if (next) {
       setApiKey("");
@@ -90,7 +90,7 @@ export function GrokApiSettings({
   return (
     <Section
       title="Grok API"
-      description="Used by the Grok API driver, the daily briefing and Ask Grok."
+      description="Used by the Grok API driver, the daily briefing and Ask Grok Bot."
       action={xai.configured ? <StatusText tone="emerald">Configured</StatusText> : <StatusText>Not configured</StatusText>}
     >
       <Panel padded={false}>
@@ -168,11 +168,11 @@ export function GrokApiSettings({
                 failTitle="Grok API test failed"
                 explanation={
                   testedWithoutKey
-                    ? "No API key is saved, so there is nothing to reach Grok with yet. Paste a key above, save it, then test again."
+                    ? "No API key is saved, so there is nothing to reach the Grok API with yet. Paste a key above, save it, then test again."
                     : test.status_code === 401 || test.status_code === 403
-                      ? "Grok refused the key. Check it, save it again, then test."
+                      ? "The Grok API refused the key. Check it, save it again, then test."
                       : test.status_code === null || test.status_code === undefined
-                        ? "Grok could not be reached from this server. Check the network, then test again."
+                        ? "The Grok API could not be reached from this server. Check the network, then test again."
                         : undefined
                 }
                 onDismiss={() => setTest(null)}
@@ -194,7 +194,7 @@ export function GrokApiSettings({
         onClose={() => setRemoving(false)}
         tone="danger"
         title="Remove the Grok API key?"
-        description="The Grok API driver and Ask Grok fall back to the Simulation until a new key is saved. Grok Bot routines are not affected."
+        description="The Grok API driver and Ask Grok Bot fall back to the Simulation until a new key is saved. Grok Bot routines are not affected."
         confirmLabel="Remove key"
         onConfirm={async () => {
           const next = await confirmed(() => employeeApi.updateIntegrations({ xai_api_key: "" }), "Grok API key removed");

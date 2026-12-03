@@ -4,6 +4,7 @@ Starting a month-end close fires the webhook that starts workflow 2.
 """
 from __future__ import annotations
 
+import os
 import re
 from urllib.parse import urlparse
 
@@ -11,7 +12,6 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from . import accounting, bots, comms, decisions, engine, grok, guardrails, learning, runner, tools, views
-from .api_public import set_demo_mode
 from .auth import employee_user
 from .config import ROUTINES, settings
 from .events import emit, log_event
@@ -619,11 +619,7 @@ def _full_url(url: str, *schemes: str) -> bool:
 
 @router.post("/admin/integrations")
 def update_integrations(payload: dict = Body(default={}), user: dict = Depends(employee_user), request: Request = None) -> dict:
-    if request is not None and getattr(request.state, "ledger_revision", None) is not None:
-        if set(payload) != {"driver"}:
-            raise HTTPException(status_code=403, detail="Vercel manages the webhook credentials for this demo.")
-        set_demo_mode(payload["driver"], user)
-        return integrations(request, user)
+    hosted = request is not None and getattr(request.state, "ledger_revision", None) is not None
     changes: dict = {}
     if "driver" in payload:
         if payload["driver"] not in ("auto", "native", "api", "sim"):
@@ -637,6 +633,8 @@ def update_integrations(payload: dict = Body(default={}), user: dict = Depends(e
         url = str(payload["public_base_url"] or "").strip().rstrip("/")
         if url and not _full_url(url, "http", "https"):
             raise HTTPException(status_code=422, detail="Enter a full http:// or https:// URL")
+        if hosted and url and url != os.environ.get("PUBLIC_BASE_URL", "").rstrip("/"):
+            raise HTTPException(status_code=403, detail="Use this deployment's HTTPS address for Grok Bot callbacks.")
         changes["public_base_url"] = url
     if payload.get("native_timeout_seconds") is not None:
         try:
@@ -657,18 +655,22 @@ def update_integrations(payload: dict = Body(default={}), user: dict = Depends(e
             url = str(routine["webhook_url"] or "").strip()
             if url and not _full_url(url, "https"):
                 raise HTTPException(status_code=422, detail="Enter the routine's full POST to URL, starting with https://")
+            if hosted and url:
+                provisioned = os.environ.get(settings.ENV[f"grokbot_{key}_url"], "")
+                if not provisioned or urlparse(provisioned).netloc.lower() != urlparse(url).netloc.lower():
+                    raise HTTPException(status_code=422, detail="Use a webhook URL from the configured Grok Bot provider.")
             changes[f"grokbot_{key}_url"] = url
         if "webhook_key" in routine:
             changes[f"grokbot_{key}_key"] = str(routine["webhook_key"] or "").strip()
     if not changes:
         raise HTTPException(status_code=422, detail="Nothing to change")
-    settings.update(**changes)
+    settings.update(keep_empty_secrets=hosted, **changes)
     safe = ", ".join(sorted(k for k in changes))
     log_event(actor_type="employee", actor=user["name"], kind="system", title=f"{user['name']} updated integration settings",
               detail=f"Changed: {safe}. Secrets are stored outside the workbook.")
     views.reset_briefing()
     emit(["admin", "bots"])
-    return views.integration_status()
+    return integrations(request, user) if hosted else views.integration_status()
 
 
 @router.post("/admin/test-grok")

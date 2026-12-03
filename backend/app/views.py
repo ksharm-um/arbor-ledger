@@ -460,7 +460,7 @@ def integration_status() -> dict:
                          "last_ok": bool(last.get("ok")) if last else None, "last_detail": (last.get("detail") or None) if last else None})
     token = str(settings.bot_api_token)
     effective = settings.effective_driver()
-    base = settings.external_base_url()
+    base = settings.callback_base_url()
     return {
         "driver": str(settings.bot_driver or "auto").lower(), "effective_driver": effective, "effective_label": DRIVER_LABELS[effective],
         "xai": {"configured": settings.grok_configured(), "model": str(settings.xai_model), "base_url": str(settings.xai_base_url),

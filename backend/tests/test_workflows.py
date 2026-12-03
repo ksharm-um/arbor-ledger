@@ -73,7 +73,7 @@ def test_hosted_mode_is_shared_but_credentials_stay_server_side(monkeypatch):
         try:
             with pytest.raises(HTTPException) as private:
                 api_public.change_demo_mode(hosted_request, {"mode": "native"}, user(MAYA))
-            assert private.value.status_code == 403
+            assert private.value.status_code == 409
         finally:
             config.routine_access.reset(access)
     finally:

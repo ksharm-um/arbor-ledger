@@ -31,6 +31,7 @@ ROUTINES = {
 
 # Hosted workbooks share a process. Only an invited demo workspace can see its native routine configuration.
 routine_access = ContextVar("routine_access", default=True)
+hosted_workspace = ContextVar("hosted_workspace", default="")
 
 
 def _load_dotenv() -> None:
@@ -122,7 +123,7 @@ class Settings:
 
     def get(self, key: str):
         with self._lock:
-            if key in self._runtime and self._runtime[key] not in (None, ""):
+            if key in self._runtime and self._runtime[key] is not None:
                 return self._runtime[key]
         env_name = self.ENV.get(key)
         if env_name and os.environ.get(env_name):
@@ -143,11 +144,12 @@ class Settings:
             return raw
         return self.DEFAULTS.get(key)
 
-    def update(self, **changes) -> None:
+    def update(self, *, keep_empty_secrets: bool = False, **changes) -> None:
         """Persist runtime overrides. Passing '' or None clears an override."""
         with self._lock:
             for key, value in changes.items():
-                if value is None or value == "":
+                keep_empty = keep_empty_secrets and (key.startswith("grokbot_") or key == "xai_api_key")
+                if value is None or (value == "" and not keep_empty):
                     self._runtime.pop(key, None)
                 else:
                     self._runtime[key] = value
@@ -208,6 +210,11 @@ class Settings:
 
     def external_base_url(self) -> str:
         return (self.get("public_base_url") or self.local_base_url()).rstrip("/")
+
+    def callback_base_url(self) -> str:
+        base = self.external_base_url()
+        workspace = hosted_workspace.get()
+        return f"{base}/api/demo/workspaces/{workspace}" if workspace else base
 
     @staticmethod
     def host_of(url: str) -> str | None:

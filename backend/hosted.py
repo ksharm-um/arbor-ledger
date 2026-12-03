@@ -25,13 +25,14 @@ if os.environ.get("VERCEL_URL"):
     os.environ.setdefault("PUBLIC_BASE_URL", "https://" + os.environ["VERCEL_URL"])
 
 from app import runner, seed_ops, views
-from app.config import DATA_DIR, RUNTIME_SETTINGS_PATH, SAMPLES_DIR, VAULT_DIR, WORKBOOK_PATH, routine_access, settings
+from app.config import DATA_DIR, RUNTIME_SETTINGS_PATH, SAMPLES_DIR, VAULT_DIR, WORKBOOK_PATH, hosted_workspace, routine_access, settings
 from app.main import app as accounting_app
 from app.store import store
 
 
 COOKIE = "arbor_demo"
 WORKSPACE_ID = re.compile(r"[a-f0-9]{32}")
+CALLBACK_PATH = re.compile(r"/api/demo/workspaces/([a-f0-9]{32})(/api/bot/.+|/mcp)")
 ROOT_FILES = {WORKBOOK_PATH.name, RUNTIME_SETTINGS_PATH.name}
 FILE_DIRS = {VAULT_DIR.name, SAMPLES_DIR.name}
 log = logging.getLogger("arbor.hosted")
@@ -142,16 +143,24 @@ class WorkbookSession:
             if not WORKSPACE_ID.fullmatch(workspace):
                 return await JSONResponse({"detail": "Invalid demo link."}, 404)(scope, receive, send)
             portal = req.query_params.get("portal")
-            destination = "/" + portal if portal in ("client", "employee") else "/"
+            destination = {"client": "/client", "employee": "/employee", "integrations": "/employee/admin"}.get(portal, "/")
             response = RedirectResponse(destination, status_code=303, headers={"Cache-Control": "no-store"})
             set_workspace(response, workspace)
             return await response(scope, receive, send)
         live_space = os.environ.get("ARBOR_ROUTINES_WORKSPACE", "")
         callback_token = os.environ.get("ARBOR_NATIVE_CALLBACK_TOKEN", "")
-        if (WORKSPACE_ID.fullmatch(live_space) and callback_token
-                and (path.startswith("/api/bot/") or path == "/mcp")
-                and hmac.compare_digest(req.headers.get("authorization", "").encode(),
-                                        ("Bearer " + callback_token).encode())):
+        callback = CALLBACK_PATH.fullmatch(path)
+        authorized_bot = bool(callback_token and hmac.compare_digest(req.headers.get("authorization", "").encode(),
+                                                                     ("Bearer " + callback_token).encode()))
+        if callback:
+            if not authorized_bot:
+                return await JSONResponse({"detail": "Bot token required."}, 401)(scope, receive, send)
+            workspace, path = callback.groups()
+            is_new = False
+            scope = dict(scope, path=path, raw_path=path.encode())
+            scope.setdefault("state", {})["native_callback"] = True
+        elif authorized_bot and WORKSPACE_ID.fullmatch(live_space) and (path.startswith("/api/bot/") or path == "/mcp"):
+            # Finish runs already sent by the first hosted version.
             workspace, is_new = live_space, False
             scope.setdefault("state", {})["native_callback"] = True
         if is_new:
@@ -161,11 +170,12 @@ class WorkbookSession:
                 workspace = "initial"
             else:
                 return await JSONResponse({"detail": "Open a portal to start a demo."}, 401)(scope, receive, send)
-        permitted = bool(callback_token and live_space and hmac.compare_digest(workspace, live_space))
-        token = routine_access.set(permitted)
+        token = routine_access.set(bool(callback_token))
+        selected = hosted_workspace.set(workspace if workspace != "initial" else "")
         try:
             return await self.serve_workspace(workspace, is_new, scope, receive, send)
         finally:
+            hosted_workspace.reset(selected)
             routine_access.reset(token)
 
     async def serve_workspace(self, workspace, is_new, scope, receive, send):

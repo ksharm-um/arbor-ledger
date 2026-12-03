@@ -100,7 +100,7 @@ def _log_webhook(*, direction: str, event: str, target: str, status: int | None,
 
 
 def payload_for(wf: dict, event: str) -> dict:
-    base = settings.external_base_url()
+    base = settings.callback_base_url()
     bot = engine.acting_bot(wf)
     label = WF_TYPE_LABELS.get(wf["type"], wf["type"])
     return {
@@ -390,8 +390,8 @@ async def test_webhook(routine: str) -> dict:
     conf = settings.routine(routine)
     started = time.perf_counter()
     payload = {"event": "ping", "routine": routine, "message": "Arbor Ledger connectivity test - reply OK, take no action.",
-               "sent_at": now_iso(), "tools_url": f"{settings.external_base_url()}/api/bot/tools",
-               "mcp_url": f"{settings.external_base_url()}/mcp"}
+               "sent_at": now_iso(), "tools_url": f"{settings.callback_base_url()}/api/bot/tools",
+               "mcp_url": f"{settings.callback_base_url()}/mcp"}
     if conf["url"]:
         target, headers, driver = conf["url"], {"Authorization": f"Bearer {conf['secret']}"}, "native"
         label = f"Grok Bot routine ({settings.host_of(conf['url']) or conf['url']})"  # the same target as a real delivery
