@@ -4,15 +4,15 @@ import { createElement, useId, useMemo, useState } from "react";
 import { FileSearch, FolderOpen, Search, X } from "lucide-react";
 import { Button, Card, EmptyState, ErrorState, Input, LoadingBlock, Select, Table, TBody, Td, Th, THead, Tabs, Tr } from "@/components/ui";
 import { EmptyLine, LiveDot, Section } from "@/components/fx";
-import { Money, StatusChip } from "@/components/domain";
+import { Money } from "@/components/domain";
 import { cn, dateTime, fileSize, timeAgo } from "@/lib/format";
 import type { Doc } from "@/lib/types";
-import { FlagWords } from "./DocumentFacts";
-import { byUploadedDesc, docGroup, fileIcon, flagLabel, flagTextClass, isBeingRead, KIND_LABEL, type DocGroup } from "./helpers";
+import { DocStatusChip, FlagWords } from "./DocumentFacts";
+import { byUploadedDesc, docView, fileIcon, flagLabel, flagTextClass, kindLabel, shownFlags, type DocGroup, type DocView } from "./helpers";
 
-function matches(doc: Doc, query: string): boolean {
+function matches(doc: Doc, view: DocView, query: string): boolean {
   if (!query) return true;
-  const haystack = [doc.filename, doc.extracted?.vendor_name, doc.extracted?.invoice_number]
+  const haystack = [doc.filename, ...(view.notABill ? [] : [doc.extracted?.vendor_name, doc.extracted?.invoice_number])]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -24,9 +24,16 @@ function matches(doc: Doc, query: string): boolean {
 
 const NONE = <span className="text-ink-3">—</span>;
 
+/** The vendor and total read from a bill; a file that is not a bill has none (anything read for it is a placeholder). */
+function billFields(doc: Doc, view: DocView): { vendor: string | null; total: number | null } {
+  if (view.notABill || !doc.extracted) return { vendor: null, total: null };
+  return { vendor: doc.extracted.vendor_name || null, total: doc.extracted.total };
+}
+
 /** One document: file (with id, size and kind under it), status, vendor, total, when it arrived, flags as words. */
-function DocumentRow({ doc, selected, onOpen }: { doc: Doc; selected: boolean; onOpen: (doc: Doc) => void }) {
-  const flags = doc.flags ?? [];
+function DocumentRow({ doc, view, selected, onOpen }: { doc: Doc; view: DocView; selected: boolean; onOpen: (doc: Doc) => void }) {
+  const flags = shownFlags(doc, view);
+  const { vendor, total } = billFields(doc, view);
   return (
     <Tr onClick={() => onOpen(doc)} selected={selected} aria-label={`Open ${doc.filename}`} className="focus-visible:-outline-offset-2">
       <Td>
@@ -37,24 +44,24 @@ function DocumentRow({ doc, selected, onOpen }: { doc: Doc; selected: boolean; o
               {doc.filename}
             </p>
             <p className="text-xs leading-4 text-ink-3">
-              <span className="font-mono tracking-[-0.01em]">{doc.id}</span> · {fileSize(doc.size)} · {KIND_LABEL[doc.kind] ?? doc.kind}
+              <span className="font-mono tracking-[-0.01em]">{doc.id}</span> · {fileSize(doc.size)} · {kindLabel(doc)}
             </p>
           </div>
         </div>
       </Td>
       <Td>
-        <StatusChip kind="doc" status={doc.status} />
+        <DocStatusChip view={view} wrap className="max-w-[13rem]" />
       </Td>
       <Td>
-        {doc.extracted?.vendor_name ? (
-          <span className="block max-w-[13rem] truncate text-ink-2" title={doc.extracted.vendor_name}>
-            {doc.extracted.vendor_name}
+        {vendor ? (
+          <span className="block max-w-[13rem] truncate text-ink-2" title={vendor}>
+            {vendor}
           </span>
         ) : (
           NONE
         )}
       </Td>
-      <Td numeric>{doc.extracted ? <Money value={doc.extracted.total} className="text-ink" /> : NONE}</Td>
+      <Td numeric>{total !== null ? <Money value={total} className="text-ink" /> : NONE}</Td>
       <Td className="whitespace-nowrap">
         <span title={dateTime(doc.uploaded_at)}>{timeAgo(doc.uploaded_at)}</span>
       </Td>
@@ -81,9 +88,9 @@ function DocumentRow({ doc, selected, onOpen }: { doc: Doc; selected: boolean; o
  * amount, vendor and status, then any flags. The file name is the button (named like the table row); the whole
  * row is its hit area.
  */
-function DocumentItem({ doc, selected, onOpen }: { doc: Doc; selected: boolean; onOpen: (doc: Doc) => void }) {
-  const flags = doc.flags ?? [];
-  const vendor = doc.extracted?.vendor_name;
+function DocumentItem({ doc, view, selected, onOpen }: { doc: Doc; view: DocView; selected: boolean; onOpen: (doc: Doc) => void }) {
+  const flags = shownFlags(doc, view);
+  const { vendor, total } = billFields(doc, view);
   return (
     <li
       data-selected={selected || undefined}
@@ -104,18 +111,18 @@ function DocumentItem({ doc, selected, onOpen }: { doc: Doc; selected: boolean; 
             <span className="sr-only">Open </span>
             {doc.filename}
           </button>
-          {doc.extracted ? <Money value={doc.extracted.total} className="ui-num shrink-0 leading-5 text-ink" /> : null}
+          {total !== null ? <Money value={total} className="ui-num shrink-0 leading-5 text-ink" /> : null}
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-3">
           <p className="min-w-0 truncate text-[0.8125rem] leading-5 text-ink-2">
             {vendor || (
               <span className="text-ink-3">
-                <span className="font-mono text-xs tracking-[-0.01em]">{doc.id}</span> · {KIND_LABEL[doc.kind] ?? doc.kind}
+                <span className="font-mono text-xs tracking-[-0.01em]">{doc.id}</span> · {kindLabel(doc)}
               </span>
             )}
           </p>
           <span className="shrink-0">
-            <StatusChip kind="doc" status={doc.status} />
+            <DocStatusChip view={view} short />
           </span>
         </div>
         {flags.length > 0 ? (
@@ -128,9 +135,13 @@ function DocumentItem({ doc, selected, onOpen }: { doc: Doc; selected: boolean; 
   );
 }
 
-/** Every document in the vault: searchable, filterable by where it is in the pipeline; a row opens the detail. */
+/**
+ * Every document in the vault: searchable, filterable by whose move it is (with the firm, waiting on you, done); a
+ * row opens the detail.
+ */
 export function DocumentsTable({
   docs,
+  views,
   loading,
   error,
   onRetry,
@@ -138,6 +149,8 @@ export function DocumentsTable({
   onOpen,
 }: {
   docs: Doc[] | undefined;
+  /** how each document reads to the client (status, group, whether a bot is on it now), by document id */
+  views: Map<string, DocView>;
   loading: boolean;
   error: Error | null;
   onRetry: () => void;
@@ -149,15 +162,14 @@ export function DocumentsTable({
   const filterId = useId();
 
   const sorted = useMemo(() => (docs ? [...docs].sort(byUploadedDesc) : []), [docs]);
-  const counts = useMemo(() => {
-    const result: Record<DocGroup, number> = { all: sorted.length, working: 0, attention: 0, processed: 0 };
-    for (const doc of sorted) result[docGroup(doc.status)] += 1;
-    return result;
-  }, [sorted]);
+  const viewOf = (doc: Doc): DocView => views.get(doc.id) ?? docView(doc);
+  const counts: Record<DocGroup, number> = { all: sorted.length, working: 0, attention: 0, processed: 0 };
+  for (const doc of sorted) counts[viewOf(doc).group] += 1;
 
-  const reading = sorted.some(isBeingRead);
+  // the bots are on these right now: reading the file, or running its workflow (not waiting on a person)
+  const workingNow = sorted.filter((doc) => viewOf(doc).workingNow).length;
   const needle = query.trim().toLowerCase();
-  const visible = sorted.filter((doc) => (group === "all" || docGroup(doc.status) === group) && matches(doc, needle));
+  const visible = sorted.filter((doc) => (group === "all" || viewOf(doc).group === group) && matches(doc, viewOf(doc), needle));
   const filtered = needle.length > 0 || group !== "all";
 
   const reset = () => {
@@ -198,11 +210,11 @@ export function DocumentsTable({
           ? `Showing ${visible.length} of ${sorted.length} ${sorted.length === 1 ? "file" : "files"}`
           : `${sorted.length} ${sorted.length === 1 ? "file" : "files"} in your vault`}
       </span>
-      {counts.working > 0 ? (
+      {workingNow > 0 ? (
         <>
           <span aria-hidden="true">·</span>
-          {/* the dot pings only while a bot is actually reading a file */}
-          <LiveDot className="font-normal leading-5" pulse={reading} label={`${counts.working} being worked on now`} />
+          {/* only what a bot is doing right now: a document waiting on you or on your accountant is not counted */}
+          <LiveDot className="font-normal leading-5" pulse label={`${workingNow} being worked on now`} />
         </>
       ) : null}
     </div>
@@ -224,11 +236,12 @@ export function DocumentsTable({
       />
     );
   } else {
+    // by whose move it is: with the firm (its bots or your accountant), waiting on you, or finished
     const filters = [
       { id: "all", label: "All", count: counts.all },
       { id: "working", label: "In progress", count: counts.working },
-      { id: "attention", label: "Needs attention", count: counts.attention },
-      { id: "processed", label: "Processed", count: counts.processed },
+      { id: "attention", label: "Waiting on you", count: counts.attention },
+      { id: "processed", label: "Done", count: counts.processed },
     ];
     body = (
       <>
@@ -268,7 +281,7 @@ export function DocumentsTable({
                 at least 44rem wide), so nothing is cut off or scrolls sideways; from @3xl the table */}
             <ul aria-label="Documents" className="divide-y divide-line @3xl:hidden">
               {visible.map((doc) => (
-                <DocumentItem key={doc.id} doc={doc} selected={doc.id === selectedId} onOpen={onOpen} />
+                <DocumentItem key={doc.id} doc={doc} view={viewOf(doc)} selected={doc.id === selectedId} onOpen={onOpen} />
               ))}
             </ul>
             <Table wrapperClassName="hidden @3xl:block">
@@ -284,7 +297,7 @@ export function DocumentsTable({
               </THead>
               <TBody>
                 {visible.map((doc) => (
-                  <DocumentRow key={doc.id} doc={doc} selected={doc.id === selectedId} onOpen={onOpen} />
+                  <DocumentRow key={doc.id} doc={doc} view={viewOf(doc)} selected={doc.id === selectedId} onOpen={onOpen} />
                 ))}
               </TBody>
             </Table>

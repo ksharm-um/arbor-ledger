@@ -3,10 +3,10 @@
 import { Eye, FileText, Send } from "lucide-react";
 import { Button, ErrorState, Skeleton } from "@/components/ui";
 import { EmptyLine, Section, WorkingBorder } from "@/components/fx";
-import { StatusChip } from "@/components/domain";
 import { cn, dateTime, money, readableText, timeAgo } from "@/lib/format";
 import type { Doc, SampleDoc } from "@/lib/types";
-import { isBeingRead } from "./helpers";
+import { DocStatusChip } from "./DocumentFacts";
+import { docView, isBeingRead, type DocView } from "./helpers";
 
 /** Shown on the follow-up sample only when its own scenario text does not already mention the order. */
 function orderHint(sample: SampleDoc, samples: SampleDoc[]): string | null {
@@ -29,6 +29,7 @@ function SampleCard({
   sample,
   hint,
   sent,
+  sentView,
   sending,
   disabled,
   onSend,
@@ -38,6 +39,8 @@ function SampleCard({
   hint: string | null;
   /** the latest document created from this sample, if any */
   sent: Doc | null;
+  /** how that document reads to the client: its status */
+  sentView: DocView | null;
   sending: boolean;
   disabled: boolean;
   onSend: () => void;
@@ -62,17 +65,26 @@ function SampleCard({
           {/* where the copy that was sent is now */}
           {sent ? (
             <p className="mt-3 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[0.8125rem] leading-5 text-ink-3">
-              <StatusChip kind="doc" status={sent.status} />
+              <DocStatusChip view={sentView ?? docView(sent)} short />
               <span title={dateTime(sent.uploaded_at)}>· sent {timeAgo(sent.uploaded_at)}</span>
             </p>
           ) : null}
 
+          {/* four cards carry the same buttons: each is named by its sample, so a screen reader knows which one it sends */}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" icon={<Send />} loading={sending} disabled={disabled} onClick={onSend}>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Send />}
+              loading={sending}
+              disabled={disabled}
+              onClick={onSend}
+              aria-label={`${sent ? "Send again" : "Send this invoice"}: ${sample.title}`}
+            >
               {sent ? "Send again" : "Send this invoice"}
             </Button>
             {sent ? (
-              <Button size="sm" variant="ghost" icon={<Eye />} onClick={() => onView(sent)}>
+              <Button size="sm" variant="ghost" icon={<Eye />} onClick={() => onView(sent)} aria-label={`View: ${sample.title}`}>
                 View
               </Button>
             ) : null}
@@ -90,6 +102,7 @@ export function SampleInvoices({
   error,
   onRetry,
   docs,
+  views,
   sendingId,
   disabled,
   onSend,
@@ -101,6 +114,8 @@ export function SampleInvoices({
   onRetry: () => void;
   /** documents already in the vault, to show which samples were sent */
   docs: Doc[];
+  /** how each document reads to the client, by document id */
+  views: Map<string, DocView>;
   /** id of the sample being sent right now */
   sendingId: string | null;
   /** any upload is in flight */
@@ -129,6 +144,7 @@ export function SampleInvoices({
                 sample={sample}
                 hint={orderHint(sample, samples)}
                 sent={latestBySample.get(sample.id) ?? null}
+                sentView={views.get(latestBySample.get(sample.id)?.id ?? "") ?? null}
                 sending={sendingId === sample.id}
                 disabled={disabled}
                 onSend={() => onSend(sample)}

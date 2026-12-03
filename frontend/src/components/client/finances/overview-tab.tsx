@@ -10,6 +10,7 @@ import { AskGrokButton } from "@/components/shell";
 // The owner numbers and the six-month chart are the very same pieces Home uses, so a fact looks the same on both pages.
 import { KpiTiles, KpiTilesSkeleton } from "@/components/client/home/kpi-tiles";
 import { CashAtMonthEnd, MonthlyChart, monthlyTitle } from "@/components/client/home/monthly-chart";
+import { useFollowUpNote } from "@/components/client/home/plain-english";
 import { clientApi } from "@/lib/api";
 import { cn, dateFull, dateLong, money, readableText, toDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -55,6 +56,7 @@ function Sentence({ text: raw }: { text: string }) {
 
 function PlainEnglish({ overview }: { overview: FinancialOverview }) {
   const bullets = (overview.plain_english ?? []).filter((line) => line && line.trim());
+  const followUp = useFollowUpNote();
   return (
     <Section title="In plain English" description={`What your numbers say for ${overview.period_label}`} contentClassName="pt-0">
       {bullets.length === 0 ? (
@@ -74,7 +76,7 @@ function PlainEnglish({ overview }: { overview: FinancialOverview }) {
         <AskGrokButton size="sm">
           Ask a follow-up
         </AskGrokButton>
-        <p className="text-xs text-ink-3">Grok answers from your own books.</p>
+        <p className="text-xs text-ink-3">{followUp}</p>
       </div>
     </Section>
   );
@@ -173,13 +175,23 @@ function MonthNumbers({ period }: { period: string | undefined }) {
   );
 }
 
+/** The difference left between the bank statement and the books, or 0 when they match to the cent. */
+function unreconciled(close: ClosePeriod | null): number {
+  const difference = close?.reconciliation?.difference ?? 0;
+  return Math.abs(difference) < 0.005 ? 0 : difference;
+}
+
 function ClosedDetails({ close, label }: { close: ClosePeriod; label: string }) {
   const commentary = (close.commentary ?? []).filter((line) => line && line.trim());
   const rec = close.reconciliation;
+  const difference = unreconciled(close);
   return (
     <div className={cn(ROW, "space-y-4")}>
+      {/* a month whose bank statement and books disagree is signed off, but it is not final */}
       <p className="text-sm leading-6 text-ink-2">
-        The books for {label} are final. The numbers below will not change unless your controller reopens the month.
+        {difference
+          ? `Your bank statement and your books differ by ${money(Math.abs(difference))}, so the ${label} numbers are not final yet. They can still change while your accounting team resolves the difference.`
+          : `The books for ${label} are final. The numbers below will not change unless your controller reopens the month.`}
       </p>
       {commentary.length > 0 ? (
         <div>
@@ -264,7 +276,8 @@ function OpenDetails({
 
 /**
  * Whose move the month is: the client's (info) while one of their to-dos holds the close up, otherwise the close's
- * own status, and the sign-off in ok once it is final.
+ * own status, and the sign-off in ok once it is final. A signed-off month whose bank statement and books still
+ * differ is the accounting team's move (warn): it is not final.
  */
 function CloseStatusMark({
   close,
@@ -279,9 +292,18 @@ function CloseStatusMark({
 }) {
   if (close && close.status === "closed") {
     const when = onDemoDay(close.signed_off_at, today);
+    const by = close.signed_off_by ?? "your accounting team";
+    if (unreconciled(close)) {
+      return (
+        <MarkerLine tone="amber" className="font-medium text-warn-fg">
+          Signed off by {by}
+          {when ? ` ${when}` : ""}, not final
+        </MarkerLine>
+      );
+    }
     return (
       <MarkerLine tone="emerald" className="font-medium text-ok-fg">
-        Closed, signed off by {close.signed_off_by ?? "your accounting team"}
+        Closed, signed off by {by}
         {when ? ` ${when}` : ""}
       </MarkerLine>
     );

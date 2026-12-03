@@ -21,12 +21,20 @@ import { clientApi, icsUrl } from "@/lib/api";
 import { useAction, type UseApiResult } from "@/lib/hooks";
 import { cn, dateFull, dateTime, timeOnly, toDate } from "@/lib/format";
 import type { Meeting, MeetingSlot } from "@/lib/types";
+import { meetingWords } from "./meeting-words";
 import { firstName } from "./tabs";
 
 const TOPICS = ["Monthly review", "Cash planning", "Payroll question", "Tax document question", "Something else"];
 
 function timeRange(meeting: Meeting): string {
   return `${dateTime(meeting.start)} - ${timeOnly(meeting.end)}`;
+}
+
+/** "Monthly review call on Dec 3, 10:00 AM - 10:30 AM with Jordan Reyes." (the person once, whatever the title says) */
+function cancelDescription(meeting: Meeting, controllerName: string): string {
+  const words = meetingWords({ ...meeting, with_name: meeting.with_name || controllerName });
+  const person = words.withLine ? ` ${words.withLine.charAt(0).toLowerCase()}${words.withLine.slice(1)}` : "";
+  return `${words.title} on ${timeRange(meeting)}${person}.`;
 }
 
 /** "Thu, Dec 3" */
@@ -241,7 +249,7 @@ export function MeetingsTab({
       toast({ title: "Could not cancel the call", description: err instanceof Error ? err.message : undefined, tone: "error" });
       throw err; // keeps the dialog open with the message
     }
-    toast({ title: "Call cancelled", description: `${meeting.title} · ${timeRange(meeting)}`, tone: "success" });
+    toast({ title: "Call cancelled", description: `${meetingWords(meeting).title} · ${timeRange(meeting)}`, tone: "success" });
     await Promise.all([onChanged(), slots.refresh()]);
   };
 
@@ -252,37 +260,40 @@ export function MeetingsTab({
           <EmptyLine icon={<CalendarDays />}>No calls booked. Pick a time that works and {first} will be there.</EmptyLine>
         ) : (
           <ul className="divide-y divide-line border-b border-line">
-            {upcoming.map((meeting) => (
-              <li key={meeting.id} className="grid gap-x-8 gap-y-3 py-4 @2xl:grid-cols-[9.5rem_minmax(0,1fr)_auto] @2xl:items-start">
-                <div>
-                  <p className="text-sm font-medium leading-5 text-ink">{dayOf(meeting.start)}</p>
-                  <p className="mt-0.5 text-[0.8125rem] leading-5 tabular-nums text-ink-3">{hoursOf(meeting)}</p>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium leading-5 text-ink">{meeting.title}</p>
-                  <p className="mt-0.5 text-[0.8125rem] leading-5 text-ink-3">With {meeting.with_name || controllerName}</p>
-                  {meeting.topic ? (
-                    <p className="mt-1 max-w-2xl text-[0.8125rem] leading-5 text-ink-2">
-                      <span className="text-ink-3">Topic:</span> {meeting.topic}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 @2xl:justify-end">
-                  <LinkButton
-                    href={icsUrl("client", meeting.id)}
-                    download={`${meeting.id}.ics`}
-                    variant="secondary"
-                    size="sm"
-                    icon={<Download />}
-                  >
-                    Add to calendar
-                  </LinkButton>
-                  <Button variant="ghost" size="sm" icon={<CalendarX2 />} onClick={() => setCancelTarget(meeting)}>
-                    Cancel
-                  </Button>
-                </div>
-              </li>
-            ))}
+            {upcoming.map((meeting) => {
+              const words = meetingWords({ ...meeting, with_name: meeting.with_name || controllerName });
+              return (
+                <li key={meeting.id} className="grid gap-x-8 gap-y-3 py-4 @2xl:grid-cols-[9.5rem_minmax(0,1fr)_auto] @2xl:items-start">
+                  <div>
+                    <p className="text-sm font-medium leading-5 text-ink">{dayOf(meeting.start)}</p>
+                    <p className="mt-0.5 text-[0.8125rem] leading-5 tabular-nums text-ink-3">{hoursOf(meeting)}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium leading-5 text-ink">{words.title}</p>
+                    {words.withLine ? <p className="mt-0.5 text-[0.8125rem] leading-5 text-ink-3">{words.withLine}</p> : null}
+                    {words.topic ? (
+                      <p className="mt-1 max-w-2xl text-[0.8125rem] leading-5 text-ink-2">
+                        <span className="text-ink-3">Topic:</span> {words.topic}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 @2xl:justify-end">
+                    <LinkButton
+                      href={icsUrl("client", meeting.id)}
+                      download={`${meeting.id}.ics`}
+                      variant="secondary"
+                      size="sm"
+                      icon={<Download />}
+                    >
+                      Add to calendar
+                    </LinkButton>
+                    <Button variant="ghost" size="sm" icon={<CalendarX2 />} onClick={() => setCancelTarget(meeting)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>
@@ -360,25 +371,29 @@ export function MeetingsTab({
       {past.length > 0 ? (
         <Section title="Past and cancelled" count={past.length} contentClassName="pt-0">
           <ul className="divide-y divide-line border-b border-line">
-            {past.map((meeting) => (
-              <li key={meeting.id} className="grid gap-x-8 gap-y-1 py-3 @2xl:grid-cols-[9.5rem_minmax(0,1fr)_auto] @2xl:items-baseline">
-                <p className="text-[0.8125rem] leading-5 tabular-nums text-ink-3">{dayOf(meeting.start)}</p>
-                <div className="min-w-0">
-                  <p className="text-[0.8125rem] font-medium leading-5 text-ink-2">{meeting.title}</p>
-                  <p className="text-xs leading-5 tabular-nums text-ink-3">
-                    {timeRange(meeting)} · with {meeting.with_name || controllerName}
-                  </p>
-                  {meeting.topic ? <p className="text-xs leading-5 text-ink-3">Topic: {meeting.topic}</p> : null}
-                </div>
-                <div className="@2xl:text-right">
-                  {meeting.status === "cancelled" ? (
-                    <StatusChip kind="meeting" status="cancelled" />
-                  ) : (
-                    <span className="text-xs text-ink-3">Completed</span>
-                  )}
-                </div>
-              </li>
-            ))}
+            {past.map((meeting) => {
+              const words = meetingWords({ ...meeting, with_name: meeting.with_name || controllerName });
+              return (
+                <li key={meeting.id} className="grid gap-x-8 gap-y-1 py-3 @2xl:grid-cols-[9.5rem_minmax(0,1fr)_auto] @2xl:items-baseline">
+                  <p className="text-[0.8125rem] leading-5 tabular-nums text-ink-3">{dayOf(meeting.start)}</p>
+                  <div className="min-w-0">
+                    <p className="text-[0.8125rem] font-medium leading-5 text-ink-2">{words.title}</p>
+                    <p className="text-xs leading-5 tabular-nums text-ink-3">
+                      {timeRange(meeting)}
+                      {words.withLine ? ` · ${words.withLine.charAt(0).toLowerCase()}${words.withLine.slice(1)}` : ""}
+                    </p>
+                    {words.topic ? <p className="text-xs leading-5 text-ink-3">Topic: {words.topic}</p> : null}
+                  </div>
+                  <div className="@2xl:text-right">
+                    {meeting.status === "cancelled" ? (
+                      <StatusChip kind="meeting" status="cancelled" />
+                    ) : (
+                      <span className="text-xs text-ink-3">Completed</span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </Section>
       ) : null}
@@ -390,7 +405,7 @@ export function MeetingsTab({
         title="Cancel this call?"
         description={
           cancelTarget
-            ? `${cancelTarget.title} on ${timeRange(cancelTarget)} with ${cancelTarget.with_name || controllerName}. The time opens up again and you can rebook whenever you like.`
+            ? `${cancelDescription(cancelTarget, controllerName)} The time opens up again and you can rebook whenever you like.`
             : undefined
         }
         confirmLabel="Cancel call"

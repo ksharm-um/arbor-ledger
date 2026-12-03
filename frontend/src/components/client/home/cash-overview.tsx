@@ -47,11 +47,13 @@ function CashTrend({ overview }: { overview: FinancialOverview }) {
 
 /**
  * The focal object of Home: cash in the bank as the large figure with its 30-day movement and the month-end trend,
- * then the other five numbers in one ruled strip. Receivables and payables link to their Finances tabs.
+ * then the other five numbers in one ruled strip. Receivables and payables link to their Finances tabs, except in a
+ * read-only preview (`readOnly`, the employee portal's view of the client's Home).
  */
-export function CashOverview({ overview }: { overview: FinancialOverview }) {
+export function CashOverview({ overview, readOnly = false }: { overview: FinancialOverview; readOnly?: boolean }) {
   const o = overview;
   const cashDirection = directionOf(o.cash_change_30d);
+  const link = !readOnly;
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
@@ -96,20 +98,20 @@ export function CashOverview({ overview }: { overview: FinancialOverview }) {
         />
         <Stat
           bare
-          className={stripCell(5, 3, true, true)}
+          className={stripCell(5, 3, link, true)}
           label="Owed to you"
           value={<Figure value={o.ar_open} format="compact" />}
-          icon={<ChevronRight />}
-          href="/client/finances#ar"
+          icon={link ? <ChevronRight /> : undefined}
+          href={link ? "/client/finances#ar" : undefined}
           sub={<NoteAndBar note={receivablesNote(o)} bar={<ReceivablesBar overview={o} />} />}
         />
         <Stat
           bare
-          className={stripCell(5, 4, true, true)}
+          className={stripCell(5, 4, link, true)}
           label="Bills to pay"
           value={<Figure value={o.ap_open} format="compact" />}
-          icon={<ChevronRight />}
-          href="/client/finances#ap"
+          icon={link ? <ChevronRight /> : undefined}
+          href={link ? "/client/finances#ap" : undefined}
           sub={<NoteAndBar note={payablesNote(o)} bar={<PayablesBar overview={o} />} />}
         />
       </NumberStrip>

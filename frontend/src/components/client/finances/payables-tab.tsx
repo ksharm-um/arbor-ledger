@@ -33,6 +33,14 @@ function dueText(days: number): { text: string; className: string } {
   return { text: `In ${days} days`, className: "text-ink-3" };
 }
 
+/**
+ * The To-do item that authorizes this bill's payment: To-do opens the item its hash names, and it knows a bill by its
+ * id (and by its workflow), so two payments waiting never land on the wrong one.
+ */
+function authorizeHref(bill: Bill): string {
+  return `/client/todo#${encodeURIComponent(bill.id)}`;
+}
+
 /** "View invoice" and "Authorize" for one bill, whichever apply. */
 function BillActions({ bill, onView }: { bill: Bill; onView: (bill: Bill) => void }) {
   return (
@@ -49,7 +57,12 @@ function BillActions({ bill, onView }: { bill: Bill; onView: (bill: Bill) => voi
         </Button>
       ) : null}
       {bill.status === "awaiting_authorization" ? (
-        <LinkButton href="/client/todo" size="sm" iconRight={<ArrowRight />} aria-label={`Authorize payment to ${bill.vendor_name}`}>
+        <LinkButton
+          href={authorizeHref(bill)}
+          size="sm"
+          iconRight={<ArrowRight />}
+          aria-label={`Authorize payment of ${money(bill.amount)} to ${bill.vendor_name}`}
+        >
           Authorize
         </LinkButton>
       ) : null}
@@ -201,7 +214,7 @@ export function PayablesTab({ clientName }: { clientName: string | null | undefi
             className={cn(CELL, awaiting.length > 0 && "-outline-offset-2 transition-colors hover:bg-surface-hover")}
             label="Waiting for your OK"
             value={<Figure value={awaitingTotal} dimCents />}
-            href={awaiting.length > 0 ? "/client/todo" : undefined}
+            href={awaiting.length === 1 ? authorizeHref(awaiting[0]) : awaiting.length > 1 ? "/client/todo" : undefined}
             icon={awaiting.length > 0 ? <ChevronRight /> : undefined}
             sub={
               awaiting.length > 0 ? (

@@ -5,7 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { Figure } from "@/components/fx";
 import { Skeleton, Stat } from "@/components/ui";
 import type { FinancialOverview } from "@/lib/types";
-import { NoteAndBar, NumberStrip, stripCell } from "./number-strip";
+import { ChangeNote, NoteAndBar, NumberStrip, stripCell } from "./number-strip";
 import {
   PayablesBar,
   ReceivablesBar,
@@ -33,7 +33,8 @@ function Jump({ onJump, children }: { onJump?: () => void; children: ReactNode }
 
 /**
  * The six owner numbers in one ruled strip (used by Finances > Overview; Home sets cash apart as its focal figure).
- * The strip follows its own width, so it adapts while the Ask Grok panel takes space from the page.
+ * The strip follows its own width, so it adapts while the Ask Grok panel takes space from the page. Each change sits
+ * on its own line under its figure (`ChangeNote`, as on Home), so the notes of a row line up whatever the figures' widths.
  */
 export function KpiTiles({
   overview,
@@ -52,32 +53,33 @@ export function KpiTiles({
         className={stripCell(6, 0, false, true)}
         label="Cash in the bank"
         value={<Figure value={o.cash} format="compact" />}
-        delta={{ value: cashDirection === "flat" ? "$0" : signedCompact(o.cash_change_30d), direction: cashDirection }}
-        sub={cashNote(o)}
+        sub={
+          <ChangeNote
+            delta={{ value: cashDirection === "flat" ? "$0" : signedCompact(o.cash_change_30d), direction: cashDirection }}
+            note={cashNote(o)}
+          />
+        }
       />
       <Stat
         bare
         className={stripCell(6, 1, false, true)}
         label="Revenue this month"
         value={<Figure value={o.revenue_mtd} format="compact" />}
-        delta={relativeDelta(o.revenue_mtd, o.revenue_prior)}
-        sub={revenueNote(o)}
+        sub={<ChangeNote delta={relativeDelta(o.revenue_mtd, o.revenue_prior)} note={revenueNote(o)} />}
       />
       <Stat
         bare
         className={stripCell(6, 2, false, true)}
         label="Profit this month"
         value={<Figure value={o.net_income_mtd} format="compact" />}
-        delta={relativeDelta(o.net_income_mtd, o.net_income_prior)}
-        sub={profitNote(o)}
+        sub={<ChangeNote delta={relativeDelta(o.net_income_mtd, o.net_income_prior)} note={profitNote(o)} />}
       />
       <Stat
         bare
         className={stripCell(6, 3, false, true)}
         label="Gross margin"
         value={<Figure value={o.gross_margin} format="percent" />}
-        delta={pointsDelta(o.gross_margin, o.gross_margin_prior)}
-        sub={marginNote(o)}
+        sub={<ChangeNote delta={pointsDelta(o.gross_margin, o.gross_margin_prior)} note={marginNote(o)} />}
       />
       <Jump onJump={onJump ? () => onJump("ar") : undefined}>
         <Stat

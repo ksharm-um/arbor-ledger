@@ -49,6 +49,15 @@ export function PaymentAuthorization({
   const payee = facts.payee ?? "the vendor";
   const bookedAs = item.booked_as ?? bill?.category_name ?? null;
   const status = cardStatus(item, readOnly);
+  // The payment goes out on its payment date: today (or a date already past) means as soon as it is authorized.
+  const payDays = facts.payDate ? daysUntil(facts.payDate, meta.today) : null;
+  const paysNow = payDays !== null && payDays <= 0;
+  const payDateText = facts.payDate ? (paysNow ? `${dateAbsolute(meta.today)} (today)` : dateAbsolute(facts.payDate)) : null;
+  const whenItGoes = paysNow
+    ? "Once you authorize it, the payment goes out today."
+    : facts.payDate
+      ? `Once you authorize it, the payment goes out on ${dateAbsolute(facts.payDate)}.`
+      : null;
 
   // The facts the authorization covers, in the order a person checks them.
   const rows: PaymentRow[] = [];
@@ -73,7 +82,7 @@ export function PaymentAuthorization({
     value: facts.toLast4 ? `Account ending ••${facts.toLast4}` : payee,
   });
   if (facts.method) rows.push({ label: "Payment method", value: facts.method });
-  if (facts.payDate) rows.push({ label: "Payment date", value: dateAbsolute(facts.payDate) });
+  if (payDateText) rows.push({ label: "Payment date", value: readOnly ? dateAbsolute(facts.payDate) : payDateText });
   if (readOnly && bill?.payment_ref) rows.push({ label: "Payment reference", value: bill.payment_ref, mono: true });
 
   // What the confirmation restates, so the client sees exactly what the authorization covers.
@@ -83,7 +92,7 @@ export function PaymentAuthorization({
   ];
   if (facts.toLast4) restated.push({ label: "To account ending", value: <span className="font-mono text-xs">••{facts.toLast4}</span> });
   if (facts.from) restated.push({ label: "From", value: facts.from });
-  if (facts.payDate) restated.push({ label: "Payment date", value: dateAbsolute(facts.payDate) });
+  if (payDateText) restated.push({ label: "Payment date", value: payDateText });
 
   const footer =
     canApprove || canReject ? (
@@ -129,7 +138,10 @@ export function PaymentAuthorization({
             />
             <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-ink-3">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span>Nothing leaves your account without you. This demo simulates the payment - no real money moves.</span>
+              <span>
+                Nothing leaves your account without you.{!readOnly && whenItGoes ? ` ${whenItGoes}` : ""} This demo simulates the
+                payment - no real money moves.
+              </span>
             </p>
           </>
         }
@@ -166,7 +178,9 @@ export function PaymentAuthorization({
             </div>
           ))}
         </dl>
-        <p className="text-xs leading-5 text-ink-3">This demo simulates the payment - no real money moves.</p>
+        <p className="text-xs leading-5 text-ink-3">
+          {paysNow ? "The payment goes out as soon as you confirm. " : ""}This demo simulates the payment - no real money moves.
+        </p>
       </ConfirmDialog>
 
       <ConfirmDialog

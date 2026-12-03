@@ -8,11 +8,11 @@ import { ActivityFeed, DocumentPreview, Marker, StatusChip, WorkflowStepper } fr
 import { usePortal } from "@/components/providers/portal";
 import { AskGrokButton } from "@/components/shell";
 import { clientApi, fileUrl } from "@/lib/api";
-import { cn, dateLong, dateTime, fileSize, readableText, timeAgo } from "@/lib/format";
+import { cn, dateAbsolute, dateLong, dateTime, fileSize, readableText, timeAgo } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { ActivityEvent, Bill, Doc, DocumentDetail, TodoItem, Workflow } from "@/lib/types";
 import { Block, DocumentFacts, FactList, type Fact } from "./DocumentFacts";
-import { isBeingRead, isInFlight } from "./helpers";
+import { docView, isBeingRead, isInFlight, type DocView } from "./helpers";
 
 type Tone = "info" | "success" | "warning" | "danger" | "ai";
 type MarkerTone = NonNullable<ComponentProps<typeof Marker>["tone"]>;
@@ -27,13 +27,39 @@ interface Story {
   title: string;
   body: string;
   live: boolean;
+  /** false when the workflow's step bar would contradict the story (a duplicate, a file that is not a bill) */
+  steps?: boolean;
+}
+
+/** "We already have the Mitten Coffee Importers invoice MC-5582 (mitten-green-coffee.pdf, sent Dec 2)" */
+function duplicateBody(doc: Doc, original: Doc | null): string {
+  const x = doc.extracted;
+  const number = x?.invoice_number && x.invoice_number !== "UNKNOWN" ? ` ${x.invoice_number}` : "";
+  const what = x?.vendor_name ? `the ${x.vendor_name} invoice${number}` : "this invoice";
+  const sent = original?.uploaded_at ? `, sent ${dateAbsolute(original.uploaded_at)}` : "";
+  const where = original ? ` (${original.filename}${sent})` : "";
+  return `We already have ${what}${where}, so it will not be booked or paid a second time.`;
 }
 
 /**
  * One plain-English sentence about where this document is right now. The step it is on is shown with the
- * progress bar, so the sentence names it only when the workflow has no steps to show.
+ * progress bar, so the sentence names it only when the workflow has no steps to show. A duplicate and a file that is
+ * not a bill have their own story whatever their workflow says: nobody declined the duplicate, and nothing was booked
+ * from the other.
  */
-function narrative(doc: Doc, workflow: Workflow | null, controller: string, hasTodos: boolean): Story {
+function narrative(doc: Doc, view: DocView, workflow: Workflow | null, controller: string, hasTodos: boolean): Story {
+  if (view.status === "duplicate") {
+    return { tone: "success", title: "This looks like a duplicate", body: duplicateBody(doc, view.original), live: false, steps: false };
+  }
+  if (view.notABill) {
+    return {
+      tone: "warning",
+      title: "With your accountant",
+      body: `We could not find a bill to pay in this file, so nothing was booked or paid. ${controller} will look at it and file it in the right place.`,
+      live: false,
+      steps: false,
+    };
+  }
   if (!workflow) {
     if (isInFlight(doc)) {
       return {
@@ -46,13 +72,11 @@ function narrative(doc: Doc, workflow: Workflow | null, controller: string, hasT
     if (doc.status === "processed") {
       return { tone: "success", title: "Processed", body: "This document is read, booked and filed in your records.", live: false };
     }
-    if (doc.status === "duplicate") {
-      return {
-        tone: "warning",
-        title: "This looks like a duplicate",
-        body: "We already have this document, so it will not be booked or paid a second time.",
-        live: false,
-      };
+    if (doc.status === "paid") {
+      return { tone: "success", title: "Paid", body: "This bill is booked and paid, and the paper trail is saved below.", live: false };
+    }
+    if (doc.status === "awaiting_authorization") {
+      return { tone: "info", title: "Waiting on you", body: "The checks are done. The payment waits for your OK in your To-do.", live: false };
     }
     if (doc.status === "blocked") {
       return {
@@ -63,7 +87,7 @@ function narrative(doc: Doc, workflow: Workflow | null, controller: string, hasT
       };
     }
     if (doc.status === "rejected") {
-      return { tone: "warning", title: "Not processed", body: "This document was set aside and nothing was booked from it.", live: false };
+      return { tone: "success", title: "Declined", body: "This document was set aside and nothing was paid from it.", live: false };
     }
     return { tone: "warning", title: "With your accountant", body: `${controller} is taking a look at this document.`, live: false };
   }
@@ -115,9 +139,10 @@ function narrative(doc: Doc, workflow: Workflow | null, controller: string, hasT
         live: false,
       };
     case "rejected":
-      return { tone: "warning", title: "Not processed", body: readableText(workflow.error) || "This was declined, so nothing was paid.", live: false };
+      return { tone: "success", title: "Declined", body: readableText(workflow.error) || "This was declined, so nothing was paid.", live: false };
     case "cancelled":
-      return { tone: "warning", title: "Cancelled", body: "Work on this document was cancelled. Nothing further will happen.", live: false };
+      // finished: nobody's move, so no colour
+      return { tone: "success", title: "Cancelled", body: "Work on this document was cancelled. Nothing further will happen.", live: false };
     default:
       return { tone: "info", title: workflow.status_label, body: step.trim(), live: false };
   }
@@ -150,7 +175,10 @@ function progressOf(workflow: Workflow | null) {
   const total = steps.length;
   if (!workflow || total === 0) return null;
   const done = steps.filter((step) => step.status === "done" || step.status === "skipped").length;
-  const active = steps.findIndex((step) => step.status === "running" || step.status === "waiting" || step.status === "blocked" || step.status === "failed");
+  // the step it is on, or the one where it stopped (declined, cancelled, failed)
+  const active = steps.findIndex((step) =>
+    ["running", "waiting", "blocked", "failed", "rejected", "cancelled"].includes(step.status),
+  );
   const current = active >= 0 ? active : steps.findIndex((step) => step.status === "pending");
   const reading = current >= 0 ? `Step ${current + 1} of ${total} · ${steps[current].label}` : `${total} of ${total} · Complete`;
   const bar = (
@@ -176,7 +204,7 @@ function todoHref(todo: TodoItem): string {
  */
 function StatusPanel({ story, workflow, todos }: { story: Story; workflow: Workflow | null; todos: TodoItem[] }) {
   const single = todos.length === 1 ? todos[0].approval : null;
-  const progress = progressOf(workflow);
+  const progress = story.steps === false ? null : progressOf(workflow);
   return (
     <WorkingBorder active={story.live} label="The bots are working on this document now">
       <Panel tone={STORY_FRAME[story.tone]} role="status" aria-live="polite">
@@ -227,14 +255,29 @@ function StatusPanel({ story, workflow, todos }: { story: Story; workflow: Workf
 
 // ───────────────────────────── the payment ─────────────────────────────
 /**
- * What the firm did with the bill, in the facts the rest of the drawer does not already show: its status (unless
- * the status line already says where the payment stands), how it was booked and, once it is paid, when, the
- * reference and how.
+ * True once the bill's entry is in the books: the review step passed (the Controller bot or your accountant
+ * validated it), or the payment has reached the authorization. Until then the category is only proposed, and an
+ * accountant may still change it.
  */
-function PaymentFacts({ bill, showStatus }: { bill: Bill; showStatus: boolean }) {
+function isBooked(bill: Bill, workflow: Workflow | null): boolean {
+  if (bill.status === "awaiting_authorization" || bill.status === "approved" || bill.status === "paid") return true;
+  if (bill.status === "processing" || bill.status === "blocked") {
+    return (workflow?.steps ?? []).some((step) => step.key === "review" && step.status === "done");
+  }
+  return false;
+}
+
+/**
+ * What the firm did with the bill, in the facts the rest of the drawer does not already show: its status (unless
+ * the status line already says where the payment stands), how it was booked (or, until it is, the category proposed
+ * for it) and, once it is paid, when, the reference and how.
+ */
+function PaymentFacts({ bill, workflow, showStatus }: { bill: Bill; workflow: Workflow | null; showStatus: boolean }) {
   const facts: Fact[] = [];
-  if (showStatus) facts.push({ key: "status", label: "Status", value: <StatusChip kind="bill" status={bill.status} /> });
-  if (bill.category_name) facts.push({ key: "booked", label: "Booked to", value: bill.category_name });
+  if (showStatus) facts.push({ key: "status", label: "Status", value: <StatusChip kind="bill" status={bill.status} viewer="client" /> });
+  if (bill.category_name) {
+    facts.push({ key: "booked", label: isBooked(bill, workflow) ? "Booked to" : "Proposed category", value: bill.category_name });
+  }
   if (bill.status === "paid" || bill.paid_at || bill.payment_ref) {
     facts.push({ key: "paid_at", label: "Paid on", value: bill.paid_at ? dateTime(bill.paid_at) : null });
     facts.push({
@@ -328,25 +371,40 @@ function StepsAndHistory({
 }
 
 // ───────────────────────────── body ─────────────────────────────
+/**
+ * An API sentence that names the client by name, as the client reads it: "Maya Okafor declined to authorize the
+ * payment: …" -> "You declined to authorize the payment: …".
+ */
+function inYourWords(text: string, you: string | null | undefined): string {
+  const name = you?.trim();
+  if (!name || !text.startsWith(`${name} `)) return text;
+  return `You ${text.slice(name.length + 1)}`;
+}
+
 export function DocumentDetailBody({
   doc,
   detail,
+  docs = [],
   error,
   onRetry,
 }: {
   doc: Doc;
   /** undefined while the full detail is still loading (only the row that opened the drawer is known) */
   detail: DocumentDetail | undefined;
+  /** the other documents in the vault, to name the original of a duplicate */
+  docs?: Doc[];
   error: Error | null;
   onRetry: () => void;
 }) {
-  const { client } = usePortal();
+  const { client, user } = usePortal();
   const controller = client?.controller_name || "Your accountant";
   const flow = detail?.workflow ?? null;
   const workflow = flow?.workflow ?? null;
   const bill = flow?.bill ?? null;
   const pendingTodos = (flow?.todos ?? []).filter((todo) => todo.approval.status === "pending");
-  const story = narrative(doc, workflow, controller, pendingTodos.length > 0);
+  const view = docView(doc, workflow?.status, docs);
+  const told = narrative(doc, view, workflow, controller, pendingTodos.length > 0);
+  const story = { ...told, body: inYourWords(told.body, user?.name) };
   // the status line already says where the payment stands: it asks for the authorization, or the payment was
   // declined (the bill then stays booked but unpaid, which its own status would read as "Approved")
   const paymentInStatusLine =
@@ -380,8 +438,8 @@ export function DocumentDetailBody({
 
         <div className="min-w-0 space-y-6 @2xl:col-start-2 @2xl:row-start-2">
           {/* without a workflow the status line is the document's own status, so the list does not repeat it */}
-          <DocumentFacts doc={doc} showStatus={Boolean(workflow)} />
-          {bill ? <PaymentFacts bill={bill} showStatus={!paymentInStatusLine} /> : null}
+          <DocumentFacts doc={doc} view={view} showStatus={Boolean(workflow)} />
+          {bill && !view.notABill ? <PaymentFacts bill={bill} workflow={workflow} showStatus={!paymentInStatusLine} /> : null}
           <StepsAndHistory workflow={workflow} events={flow?.events ?? []} loaded={Boolean(detail)} error={error} />
         </div>
       </div>
@@ -393,11 +451,14 @@ export function DocumentDetailBody({
 export function DocumentDrawer({
   docId,
   seed,
+  docs = [],
   onClose,
 }: {
   docId: string | null;
   /** the row / upload result that opened the drawer, shown until the full detail arrives */
   seed: Doc | null;
+  /** the documents in the vault, to name the original of a duplicate by its file name */
+  docs?: Doc[];
   onClose: () => void;
 }) {
   const { data, error, loading, refresh } = useApi(() => clientApi.document(docId ?? ""), {
@@ -461,7 +522,7 @@ export function DocumentDrawer({
     >
       {doc ? (
         // keyed by document: the source toggles and the history disclosure start closed for each document
-        <DocumentDetailBody key={doc.id} doc={doc} detail={fresh} error={error} onRetry={() => void refresh()} />
+        <DocumentDetailBody key={doc.id} doc={doc} detail={fresh} docs={docs} error={error} onRetry={() => void refresh()} />
       ) : error && !loading ? (
         <ErrorState error={error} onRetry={() => void refresh()} />
       ) : (

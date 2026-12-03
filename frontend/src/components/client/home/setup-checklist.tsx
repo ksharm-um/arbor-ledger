@@ -11,6 +11,18 @@ import { cn } from "@/lib/format";
 import type { SetupStep } from "@/lib/types";
 
 /**
+ * Where a step's "Start" goes. Connect opens on the tab its hash names (Messages otherwise), so a step that links to
+ * Connect without one lands on the tab where it is done: linked accounts for "Connect ...", meetings for "Meet ...".
+ */
+function startHref(step: SetupStep): string {
+  const link = step.link.trim();
+  if (link !== "/client/connect" && link !== "/client/connect/") return link;
+  if (/^connect/i.test(step.key)) return "/client/connect#accounts";
+  if (/^meet/i.test(step.key)) return "/client/connect#meetings";
+  return link;
+}
+
+/**
  * Onboarding checklist. Disappears once every step is done.
  * The mark in front of a step only shows its state (a dashed ring while open, a check once done); it is not a control.
  * An open step offers "Start" (where it is done) and "Mark done", which calls the API, then refreshes the Home data and
@@ -58,7 +70,7 @@ export function SetupChecklist({ steps, onChanged }: { steps: SetupStep[]; onCha
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   {step.link ? (
                     <LinkButton
-                      href={step.link}
+                      href={startHref(step)}
                       size="sm"
                       variant="secondary"
                       iconRight={<ArrowRight />}

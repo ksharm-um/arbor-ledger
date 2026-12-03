@@ -3,10 +3,38 @@
 import { Fragment, useId, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { LoadingBlock } from "@/components/ui";
-import { StatusChip, StatusText } from "@/components/domain";
-import { cn, dateLong, money, pct } from "@/lib/format";
+import { StatusChip, StatusText, statusInfo } from "@/components/domain";
+import { cn, dateAbsolute, dateLong, money, pct } from "@/lib/format";
 import type { Doc, Extraction } from "@/lib/types";
-import { flagLabel, flagTextClass, isInFlight, KIND_LABEL } from "./helpers";
+import { flagLabel, flagTextClass, isInFlight, kindLabel, shownFlags, type DocView } from "./helpers";
+
+/**
+ * A document's status as the client reads it. A duplicate names the file it repeats ("Duplicate of
+ * mitten-green-coffee.pdf"), never the firm's bill id; `short` keeps it to "Duplicate" (with the file as the tooltip)
+ * where there is no room for a file name.
+ */
+export function DocStatusChip({
+  view,
+  short = false,
+  wrap = false,
+  className,
+}: {
+  view: Pick<DocView, "status" | "original">;
+  short?: boolean;
+  wrap?: boolean;
+  className?: string;
+}) {
+  if (view.status === "duplicate" && view.original) {
+    const info = statusInfo("doc", "duplicate", "client");
+    const full = `Duplicate of ${view.original.filename}`;
+    return (
+      <StatusText tone={info.tone} wrap={wrap && !short} title={full} className={className}>
+        {short ? info.label : full}
+      </StatusText>
+    );
+  }
+  return <StatusChip kind="doc" status={view.status} viewer="client" wrap={wrap} className={className} />;
+}
 
 /** Readings at or above this are simply right: no confidence is shown for them. */
 const HIGH_CONFIDENCE = 0.9;
@@ -177,26 +205,51 @@ export function Block({ title, aside, children }: { title: string; aside?: React
   );
 }
 
+/** "the Mitten Coffee Importers invoice MC-5582": the original of a duplicate, in the words on the invoice. */
+function invoiceWords(x: Extraction | null | undefined): string | null {
+  if (!x) return null;
+  const vendor = x.vendor_name?.trim();
+  const number = x.invoice_number?.trim();
+  if (vendor && number && number !== "UNKNOWN") return `the ${vendor} invoice ${number}`;
+  return vendor ? `the ${vendor} invoice` : null;
+}
+
 /**
  * The document in facts: its own status and kind, any flags, then what was read off the page as a compact list
- * (confidence only where it is below high, the source words one click away), then the line items.
+ * (confidence only where it is below high, the source words one click away), then the line items. A file that is not
+ * a bill shows no invoice fields: anything read for it is a placeholder.
  */
-export function DocumentFacts({ doc, showStatus }: { doc: Doc; /** false when the status line above already says it */ showStatus: boolean }) {
-  const x = doc.extracted;
-  const flags = doc.flags ?? [];
+export function DocumentFacts({
+  doc,
+  view,
+  showStatus,
+}: {
+  doc: Doc;
+  /** how the document reads to the client: its status, whether it is a bill, the original of a duplicate */
+  view: DocView;
+  /** false when the status line above already says it */
+  showStatus: boolean;
+}) {
+  const x = view.notABill ? null : doc.extracted;
+  const flags = shownFlags(doc, view);
   const facts: Fact[] = [];
-  if (showStatus) facts.push({ key: "status", label: "Status", value: <StatusChip kind="doc" status={doc.status} /> });
-  facts.push({ key: "kind", label: "Kind", value: KIND_LABEL[doc.kind] ?? doc.kind });
+  if (showStatus) facts.push({ key: "status", label: "Status", value: <DocStatusChip view={view} wrap /> });
+  facts.push({ key: "kind", label: "Kind", value: kindLabel(doc) });
   if (flags.length > 0) facts.push({ key: "flags", label: "Flags", value: <FlagWords flags={flags} /> });
   if (x) facts.push(...extractionFacts(x));
 
   const overall = x && typeof x.confidence === "number" && x.confidence < HIGH_CONFIDENCE ? confidenceWords(x.confidence) : null;
   const lines = x?.line_items ?? [];
+  // a document stopped as a duplicate says so in the status line above; the note is for one still being looked at
+  const duplicate = Boolean(x?.duplicate_of) && view.status !== "duplicate";
+  // a new vendor matters only for a bill that will be booked: not for a duplicate of one
+  const newVendor = Boolean(x) && !x?.vendor_known && !duplicate && view.status !== "duplicate";
+  const original = view.original;
 
   return (
     <>
       <Block title="Details" aside={overall ? <span className="text-xs leading-4 text-warn-fg">{overall}</span> : null}>
-        {x && (x.injection_detected || x.duplicate_of || !x.vendor_known) ? (
+        {x && (x.injection_detected || duplicate || newVendor) ? (
           <div className="mb-3 space-y-2">
             {x.injection_detected ? (
               <Note tone="danger">
@@ -204,13 +257,21 @@ export function DocumentFacts({ doc, showStatus }: { doc: Doc; /** false when th
                 document and ignored.
               </Note>
             ) : null}
-            {x.duplicate_of ? (
+            {duplicate ? (
               <Note tone="warn" role="alert">
-                <span className="font-medium text-ink">Possible duplicate.</span> This looks like the same invoice as{" "}
-                <span className="font-mono text-ink-2">{x.duplicate_of}</span>. It will not be booked or paid twice.
+                <span className="font-medium text-ink">Duplicate.</span>{" "}
+                {original ? (
+                  <>
+                    This is the same invoice as <span className="break-all font-medium text-ink-2">{original.filename}</span>
+                    {original.uploaded_at ? `, sent ${dateAbsolute(original.uploaded_at)}` : ""}.
+                  </>
+                ) : (
+                  <>This is {invoiceWords(x) ?? "an invoice"} again, which we already have.</>
+                )}{" "}
+                It will not be booked or paid twice.
               </Note>
             ) : null}
-            {!x.vendor_known ? (
+            {newVendor ? (
               <Note tone="warn" role="note">
                 <span className="font-medium text-ink">New vendor - not in the vendor file.</span> There is no payment history or verified bank
                 account for this vendor yet, so an accountant reviews it before anything is booked.
@@ -221,7 +282,11 @@ export function DocumentFacts({ doc, showStatus }: { doc: Doc; /** false when th
 
         <FactList facts={facts} />
 
-        {x ? null : isInFlight(doc) ? (
+        {x ? null : view.notABill ? (
+          <p className="border-b border-line py-3 text-[0.8125rem] leading-5 text-ink-3">
+            No bill details were read from this file.
+          </p>
+        ) : isInFlight(doc) ? (
           <div className="border-b border-line py-3">
             <LoadingBlock rows={4} />
             <p className="mt-2 text-xs leading-5 text-ink-3">Reading the document - the fields appear here in a moment.</p>

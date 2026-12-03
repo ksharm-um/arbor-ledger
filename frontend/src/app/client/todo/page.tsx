@@ -41,18 +41,26 @@ export default function TodoPage() {
   const pending = data?.pending ?? [];
   const completed = data?.completed ?? [];
 
-  // Deep link: /client/todo#<approval id> selects that item, on whichever tab it lives.
+  // Deep link: /client/todo#<approval id> selects that item, on whichever tab it lives. A bill id or a workflow id
+  // (Finances > Bills to pay links its "Authorize" with the bill) selects the item about that bill: an open one first.
   if (data && hash !== appliedHash) {
+    const linked = (item: TodoItem) =>
+      item.approval.id === hash ||
+      item.approval.bill_id === hash ||
+      item.bill?.id === hash ||
+      (item.approval.workflow_id !== null && item.approval.workflow_id === hash);
+    const open = pending.find((item) => item.approval.id === hash) ?? pending.find(linked);
+    const done = open ? undefined : (completed.find((item) => item.approval.id === hash) ?? completed.find(linked));
     if (!hash) {
       setAppliedHash(hash);
-    } else if (pending.some((item) => item.approval.id === hash)) {
+    } else if (open) {
       setAppliedHash(hash);
       setTab("todo");
-      setPicked(hash);
-    } else if (completed.some((item) => item.approval.id === hash)) {
+      setPicked(open.approval.id);
+    } else if (done) {
       setAppliedHash(hash);
       setTab("done");
-      setPicked(hash);
+      setPicked(done.approval.id);
     }
     // not in either list yet: keep waiting, a refresh may bring it in
   }
@@ -60,11 +68,16 @@ export default function TodoPage() {
   const items = tab === "todo" ? pending : completed;
   const selected: TodoItem | null = items.find((item) => item.approval.id === picked) ?? items[0] ?? null;
   const selectedId = selected ? selected.approval.id : null;
+  /** the selection is what the address asked for (by its own id, its bill or its workflow) */
+  const fromHash =
+    Boolean(hash) &&
+    Boolean(selected) &&
+    [selected?.approval.id, selected?.approval.bill_id, selected?.bill?.id, selected?.approval.workflow_id].includes(hash);
 
   // When the list sits above the detail (phones, narrow panels), bring the detail into view after a choice.
   useEffect(() => {
     if (!selectedId) return;
-    const wanted = revealNext.current || selectedId === hash;
+    const wanted = revealNext.current || fromHash;
     revealNext.current = false;
     if (!wanted) return;
     const list = listRef.current;
@@ -72,7 +85,7 @@ export default function TodoPage() {
     if (!list || !detail) return;
     const stacked = detail.getBoundingClientRect().top - list.getBoundingClientRect().top > 8;
     if (stacked) detail.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [selectedId, hash]);
+  }, [selectedId, hash, fromHash]);
 
   const select = (id: string) => {
     revealNext.current = true;

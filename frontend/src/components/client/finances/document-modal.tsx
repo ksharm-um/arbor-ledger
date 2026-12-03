@@ -2,8 +2,10 @@
 
 import { ArrowRight, FileSearch } from "lucide-react";
 import { Button, ErrorState, LinkButton, LoadingBlock, Modal, Skeleton } from "@/components/ui";
-import { DocumentPreview, ExtractionFields, StatusChip } from "@/components/domain";
+import { DocumentPreview, ExtractionFields } from "@/components/domain";
 import { EmptyLine, KeyValueStrip } from "@/components/fx";
+import { DocStatusChip } from "@/components/client/documents/DocumentFacts";
+import { docView } from "@/components/client/documents/helpers";
 import { clientApi } from "@/lib/api";
 import { actorLabel } from "@/lib/bots";
 import { dateTime, titleCase } from "@/lib/format";
@@ -32,13 +34,15 @@ function DocumentBody({ id }: { id: string }) {
   if (!data) return null;
 
   const doc = data.document;
+  // the status the Documents page shows for it: "Waiting on you", "Declined", "With your accountant" ...
+  const view = docView(doc, data.workflow?.workflow?.status);
   return (
     <div className={BODY_GRID}>
       <DocumentPreview portal="client" doc={doc} className="h-[30rem] @2xl:h-[34rem]" />
       <div className="min-w-0 space-y-6">
         <KeyValueStrip
           items={[
-            { label: "Status", value: <StatusChip kind="doc" status={doc.status} viewer="client" /> },
+            { label: "Status", value: <DocStatusChip view={view} /> },
             { label: "Type", value: titleCase(doc.kind) },
             { label: "Uploaded", value: dateTime(doc.uploaded_at) },
             { label: "Uploaded by", value: actorLabel(doc.uploaded_by) },

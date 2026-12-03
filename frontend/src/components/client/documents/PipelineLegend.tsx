@@ -30,7 +30,8 @@ const STEPS: Step[] = [
     title: "Processing",
     who: "Accounting, Controller and Cash Operations bots",
     body: "It is booked to the right category and double-checked. Your accountant reviews anything unusual, and a payment only goes out after you authorize it.",
-    statuses: ["needs_review", "processed"],
+    // with your accountant, then your OK on the payment, then booked or paid
+    statuses: ["needs_review", "awaiting_authorization", "processed", "paid"],
   },
 ];
 
@@ -68,7 +69,7 @@ export function PipelineLegend() {
                     <span>Shows as</span>
                     {step.statuses.map((status) => {
                       // a legend stays still: no pulsing marker for "Reading" here
-                      const info = statusInfo("doc", status);
+                      const info = statusInfo("doc", status, "client");
                       return (
                         <StatusText key={status} tone={info.tone}>
                           {info.label}

@@ -3,9 +3,24 @@
 import type { ReactNode } from "react";
 import { Card, CardHeader } from "@/components/ui";
 import { EmptyLine } from "@/components/fx";
+import { usePortal } from "@/components/providers/portal";
 import { AskGrokButton } from "@/components/shell";
 import { cn, readableText } from "@/lib/format";
 import type { FinancialOverview } from "@/lib/types";
+
+/**
+ * True when Grok really answers (an xAI API key is set). Without one the simulation answers, and the client portal
+ * says so instead of naming Grok, as the Ask Grok panel labels its answers "Simulation (no API key)".
+ */
+export function useGrokAnswers(): boolean {
+  const { meta } = usePortal();
+  return Boolean(meta?.ai?.grok_api);
+}
+
+/** The note beside "Ask a follow-up": who answers, from what. */
+export function useFollowUpNote(): string {
+  return useGrokAnswers() ? "Grok answers from your own books." : "Answers come from your own books (Simulation, no API key).";
+}
 
 /** The first amount or percentage in a sentence: "$81,600.00", "-$1,204.50", "57.0%". */
 const KEY_FIGURE = /-?\$\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?%/;
@@ -51,12 +66,13 @@ export function PlainEnglishList({ overview, className }: { overview: FinancialO
   );
 }
 
-/** "Ask a follow-up" and the note that Grok answers from the client's own books. */
+/** "Ask a follow-up" and the note that the answers come from the client's own books (and who writes them). */
 export function PlainEnglishFollowUp({ className }: { className?: string }) {
+  const note = useFollowUpNote();
   return (
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2", className)}>
       <AskGrokButton size="sm">Ask a follow-up</AskGrokButton>
-      <p className="text-xs text-ink-3">Grok answers from your own books.</p>
+      <p className="text-xs text-ink-3">{note}</p>
     </div>
   );
 }

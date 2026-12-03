@@ -40,11 +40,21 @@ export function pointsDelta(current: number, prior: number): StatDelta {
   };
 }
 
-/** "vs. 30 days ago", plus the runway when the books give one. */
+/** Runway is worth a word only while it is short: more than two years of it says nothing a business owner can act on. */
+const RUNWAY_SHOWN_UP_TO = 24;
+
+/** "about 7 months of runway" in whole months, or null when there is no meaningful runway to state. */
+export function runwayWords(months: number | null | undefined): string | null {
+  if (months === null || months === undefined || !Number.isFinite(months) || months < 0 || months > RUNWAY_SHOWN_UP_TO) return null;
+  if (months < 1) return "less than a month of runway";
+  const whole = Math.round(months);
+  return `about ${whole} ${whole === 1 ? "month" : "months"} of runway`;
+}
+
+/** "vs. 30 days ago", plus the runway when it is short enough to matter. */
 export function cashNote(o: FinancialOverview): string {
-  return o.runway_months !== null && o.runway_months !== undefined
-    ? `vs. 30 days ago · about ${o.runway_months.toFixed(1)} months of runway`
-    : "vs. 30 days ago";
+  const runway = runwayWords(o.runway_months);
+  return runway ? `vs. 30 days ago · ${runway}` : "vs. 30 days ago";
 }
 
 export const revenueNote = (o: FinancialOverview) => `vs. ${money(o.revenue_prior, { cents: false })} last month`;

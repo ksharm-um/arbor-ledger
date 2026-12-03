@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ListChecks } from "lucide-react";
 import { LinkButton, PageHeader } from "@/components/ui";
 import { RevealGroup } from "@/components/fx";
 import { AskGrokButton } from "@/components/shell";
 import { DocumentDrawer } from "@/components/client/documents/DocumentDrawer";
 import { DocumentsTable } from "@/components/client/documents/DocumentsTable";
-import { isBeingRead } from "@/components/client/documents/helpers";
+import { docViews, isBeingRead } from "@/components/client/documents/helpers";
 import { PipelineLegend } from "@/components/client/documents/PipelineLegend";
 import { SampleInvoices } from "@/components/client/documents/SampleInvoices";
 import { UploadArea } from "@/components/client/documents/UploadArea";
@@ -16,9 +16,17 @@ import { clientApi } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import type { Doc, SampleDoc, UploadResult } from "@/lib/types";
 
+/** Drops `#<id>` from the address without a navigation, so a reload does not open the drawer again. */
+function clearHash(): void {
+  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+}
+
 export default function DocumentsPage() {
   const docs = useApi(() => clientApi.documents(), { topics: ["documents", "workflows"] });
+  // whose move each document is, from its workflow: the bots', the accountant's or yours
+  const flows = useApi(() => clientApi.workflows(), { topics: ["workflows", "approvals"] });
   const samples = useApi(() => clientApi.samples(), { topics: [], pollMs: 0 });
+  const views = useMemo(() => docViews(docs.data ?? [], flows.data), [docs.data, flows.data]);
   const upload = useAction();
   const sample = useAction();
 
@@ -83,6 +91,14 @@ export default function DocumentsPage() {
     });
   };
 
+  /** Closing the drawer also drops a deep link to a document from the address, so a reload keeps it closed. */
+  const closeDrawer = () => {
+    const linked = (doc: Doc) => doc.id === hash || doc.workflow_id === hash;
+    // the hash stays "applied", so it cannot reopen the drawer before the address change is read back
+    if (hash && ((seed && linked(seed)) || docs.data?.some(linked))) clearHash();
+    setOpenId(null);
+  };
+
   const anyUpload = upload.busy || sample.busy;
   const liveSeed = (openId ? docs.data?.find((doc) => doc.id === openId) : null) ?? seed;
   const dropped = droppedId ? docs.data?.find((doc) => doc.id === droppedId) : undefined;
@@ -114,6 +130,7 @@ export default function DocumentsPage() {
           error={samples.error}
           onRetry={() => void samples.refresh()}
           docs={docs.data ?? []}
+          views={views}
           sendingId={sample.busyKey}
           disabled={anyUpload}
           onSend={sendSample}
@@ -122,6 +139,7 @@ export default function DocumentsPage() {
 
         <DocumentsTable
           docs={docs.data}
+          views={views}
           loading={docs.loading}
           error={docs.error}
           onRetry={() => void docs.refresh()}
@@ -130,7 +148,7 @@ export default function DocumentsPage() {
         />
       </RevealGroup>
 
-      <DocumentDrawer docId={openId} seed={liveSeed} onClose={() => setOpenId(null)} />
+      <DocumentDrawer docId={openId} seed={liveSeed} docs={docs.data ?? []} onClose={closeDrawer} />
     </>
   );
 }

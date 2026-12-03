@@ -1,8 +1,8 @@
 "use client";
 
 import { CircleCheckBig, Download } from "lucide-react";
-import { Button, Card, EmptyState, ErrorState, Stat, Table, TBody, Td, Th, THead, Tr, type Tone } from "@/components/ui";
-import { Money, StatusText, statusInfo } from "@/components/domain";
+import { Button, Card, EmptyState, ErrorState, Stat, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
+import { Money, StatusChip } from "@/components/domain";
 import { Figure, RevealGroup } from "@/components/fx";
 import { usePortal } from "@/components/providers/portal";
 import { AskGrokButton } from "@/components/shell";
@@ -32,11 +32,12 @@ function days(n: number): string {
   return `${n} ${n === 1 ? "day" : "days"}`;
 }
 
-/** The invoice's status. An overdue invoice is yours to chase, so it is marked in info (the client's move), as on Home. */
+/**
+ * The invoice's status. An overdue invoice is yours to chase, so the shared vocabulary marks it in info (the
+ * client's move), the same colour on every page of both portals.
+ */
 function InvoiceStatus({ invoice }: { invoice: Invoice }) {
-  const def = statusInfo("invoice", invoice.status);
-  const tone: Tone = invoice.status === "overdue" ? "blue" : def.tone;
-  return <StatusText tone={tone}>{def.label}</StatusText>;
+  return <StatusChip kind="invoice" status={invoice.status} viewer="client" />;
 }
 
 function ReminderButton({ invoice }: { invoice: Invoice }) {

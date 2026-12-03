@@ -9,6 +9,7 @@ import { clientApi } from "@/lib/api";
 import { useAction, type UseApiResult } from "@/lib/hooks";
 import { cn, initials, timeAgo } from "@/lib/format";
 import type { Message } from "@/lib/types";
+import { useGrokAnswers } from "@/components/client/home/plain-english";
 import { firstName, type ConnectTabId } from "./tabs";
 
 /** One-tap questions the Client Relations bot answers on the spot. They are sent as ordinary messages. */
@@ -65,6 +66,8 @@ export function MessagesTab({
   const { busy, run } = useAction();
   const { data, error, loading, refresh, setData } = messages;
   const first = firstName(controllerName);
+  // Grok answers only when an API key is set; otherwise the simulation does, and the copy says so
+  const grok = useGrokAnswers();
 
   const send = async (body: string): Promise<boolean> => {
     const sent = await run(() => clientApi.sendMessage(body), { error: "Message not sent" });
@@ -127,8 +130,8 @@ export function MessagesTab({
           title="On this thread"
           description={
             <>
-              Routine questions are answered right away by Grok. Advice, approvals and anything sensitive go to{" "}
-              <span className="font-medium text-ink-2">{controllerName}</span>.
+              {grok ? "Routine questions are answered right away by Grok." : "Routine questions are answered right away (Simulation, no API key)."}{" "}
+              Advice, approvals and anything sensitive go to <span className="font-medium text-ink-2">{controllerName}</span>.
             </>
           }
         >
@@ -150,8 +153,10 @@ export function MessagesTab({
                 <BotAvatar bot="client_relations" size="md" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium leading-5 text-ink">Grok · Client Relations</p>
-                <p className="text-xs leading-4 text-ink-3">Answers routine questions right away</p>
+                <p className="truncate text-sm font-medium leading-5 text-ink">{grok ? "Grok · Client Relations" : "Client Relations bot"}</p>
+                <p className="text-xs leading-4 text-ink-3">
+                  {grok ? "Answers routine questions right away" : "Answers routine questions right away (simulated)"}
+                </p>
               </div>
             </li>
           </ul>
@@ -167,7 +172,11 @@ export function MessagesTab({
           </Button>
         </Section>
 
-        <Section title="Quick questions" description="Tap one to send it. Grok answers in seconds." contentClassName="pt-0">
+        <Section
+          title="Quick questions"
+          description={grok ? "Tap one to send it. Grok answers in seconds." : "Tap one to send it. The answer comes in seconds (Simulation, no API key)."}
+          contentClassName="pt-0"
+        >
           <ul className="divide-y divide-line border-b border-line">
             {QUICK_QUESTIONS.map((question) => (
               <li key={question}>

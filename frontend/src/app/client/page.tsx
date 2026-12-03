@@ -7,6 +7,7 @@ import { usePortal } from "@/components/providers/portal";
 import { AskGrokButton } from "@/components/shell";
 import { CashOverview, CashOverviewSkeleton } from "@/components/client/home/cash-overview";
 import { ControllerPanel } from "@/components/client/home/controller";
+import { homeGreeting } from "@/components/client/home/greeting";
 import { MonthlyChart, monthlyTitle } from "@/components/client/home/monthly-chart";
 import { NeedsYou } from "@/components/client/home/needs-you";
 import { PlainEnglishFollowUp, PlainEnglishList } from "@/components/client/home/plain-english";
@@ -16,20 +17,6 @@ import { WorkInProgress } from "@/components/client/home/work-in-progress";
 import { clientApi } from "@/lib/api";
 import { dateFull } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-
-function greeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 5) return "Good evening";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
-
-/** "Dr. Elena Park" -> "Elena" */
-function firstName(name: string | null | undefined): string {
-  const parts = (name ?? "").replace(/^(dr|mr|mrs|ms|mx)\.?\s+/i, "").trim().split(/\s+/);
-  return parts[0] ?? "";
-}
 
 /**
  * Main column and side column. The main column is split in two grid items so that on a narrow screen the side
@@ -74,7 +61,6 @@ export default function ClientHomePage() {
   });
 
   const business = home?.client ?? client;
-  const name = firstName(business?.owner_name || user.name);
   const asOf = home?.overview.as_of ?? meta.today;
 
   return (
@@ -82,7 +68,7 @@ export default function ClientHomePage() {
       <Masthead
         key="header"
         eyebrow={meta.period_label}
-        title={name ? `${greeting()}, ${name}` : greeting()}
+        title={homeGreeting(business?.owner_name || user.name)}
         subtitle={
           business
             ? `Here is where ${business.name} stands as of ${dateFull(asOf)}`

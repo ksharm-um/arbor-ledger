@@ -36,12 +36,15 @@ function closeWorkflowIds(events: ActivityEvent[], workflows: Workflow[]): Reado
  * The business owner's version of an event: what happened and who did it. The firm's plumbing stays in the employee
  * portal: no tool-call chips, no guardrail class tiles, no payment reference in the sentence, no demo notes. The
  * workflow reference stays as quiet mono text linked to its document, unless the work has no document to open.
- * Dates in the sentence read the interface's way: "due 2026-12-13" -> "due Dec 13".
+ * Dates in the sentence read the interface's way: "due 2026-12-13" -> "due Dec 13". The sentence is the client's
+ * wording of the event where it has one ("You authorized …"): the client API already sends it as the title, and a
+ * preview fed by the firm's API carries it as `client_title`.
  */
 function forClient(event: ActivityEvent, noDocument: ReadonlySet<string>): ActivityEvent {
+  const title = event.client_title || event.title;
   return {
     ...event,
-    title: readableText(event.title.replace(TRAILING_REFERENCE, "")),
+    title: readableText(title.replace(TRAILING_REFERENCE, "")),
     detail: readableText((event.detail ?? "").replace(DEMO_NOTE, "").trim()),
     tool: null,
     verdict: null,
@@ -54,11 +57,14 @@ export function WorkCompleted({
   events,
   stats,
   workflows = [],
+  readOnly = false,
 }: {
   events: ActivityEvent[];
   stats: ClientHome["stats"];
   /** the work in progress, to tell a running close (no document) from work that has one */
   workflows?: Workflow[];
+  /** a read-only preview (the employee portal's view of the client's Home): the references are not links */
+  readOnly?: boolean;
 }) {
   const feed = useMemo(() => {
     const all = events ?? [];
@@ -84,7 +90,7 @@ export function WorkCompleted({
         events={feed}
         compact
         limit={10}
-        linkWorkflows="client"
+        linkWorkflows={readOnly ? null : "client"}
         emptyText="Nothing to report yet. As soon as we process something for you it shows up here."
       />
     </Section>
