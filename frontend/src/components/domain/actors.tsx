@@ -183,7 +183,8 @@ export function BotAvatar({
         data-state={state}
       >
         <span aria-hidden="true">{meta.number}</span>
-        <span className="sr-only">
+        {/* full ink: a paused tile is drawn dim, its words are not */}
+        <span className="sr-only text-ink">
           {meta.name} bot{stateText ? `, ${stateText.toLowerCase()}` : ""}
         </span>
         {state === "working" ? (
@@ -209,7 +210,7 @@ export function BotAvatar({
   const label = actorLabel(bot);
   const title = `${label}${stateText ? ` · ${stateText}` : ""}`;
   const spoken = (
-    <span className="sr-only">
+    <span className="sr-only text-ink">
       {label}
       {stateText ? `, ${stateText.toLowerCase()}` : ""}
     </span>

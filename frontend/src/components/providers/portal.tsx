@@ -19,8 +19,9 @@ import {
 } from "react";
 import { CircleAlert, CircleCheck, Info, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { API_BASE, ApiError, demoLogin, ensureSession, getSession, publicApi, setSession, subscribe } from "@/lib/api";
+import { demoNow, setDemoToday } from "@/lib/format";
 import { ThemeScope, useTheme, type ThemeName } from "@/lib/theme";
-import type { Client, LiveEvent, Meta, Portal, Session, User } from "@/lib/types";
+import type { Client, LiveEvent, Meta, Portal, Session, User, WaitingOn } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/shell/Logo";
 import { PageTitleProvider, routeTitle } from "@/components/shell/title";
@@ -37,11 +38,17 @@ export interface ToastInput {
   durationMs?: number;
   /** compact, low-emphasis style (used for live activity) */
   subtle?: boolean;
+  /**
+   * subtle toasts only: whose move it is after the event, which colours the marker (bots = accent, employee = warn,
+   * client = info, blocked = danger). Null or left out keeps the neutral marker.
+   */
+  waitingOn?: WaitingOn | null;
 }
 
 interface ToastItem extends Required<Pick<ToastInput, "title" | "tone" | "durationMs" | "subtle">> {
   id: number;
   description?: string;
+  waitingOn: WaitingOn | null;
 }
 
 interface ToastContextValue {
@@ -63,6 +70,23 @@ const TOAST_STYLE: Record<ToastTone, { icon: ReactNode; iconClass: string; bar: 
   info: { icon: <Info aria-hidden="true" />, iconClass: "text-info-fg", bar: "bg-info" },
   warning: { icon: <TriangleAlert aria-hidden="true" />, iconClass: "text-warn-fg", bar: "bg-warn" },
 };
+
+/**
+ * The marker of a live (subtle) toast says whose move it is now, in the status colours (DESIGN_SYSTEM 2.2): the bots
+ * are on it (accent, pulsing like every running state), the firm's employee (warn), the client (info), blocked
+ * (danger). An event that leaves nobody in particular to act keeps the neutral marker.
+ */
+const LIVE_MARKER: Record<WaitingOn, string> = {
+  bots: "animate-pulse-dot bg-accent",
+  employee: "bg-warn",
+  client: "bg-info",
+  blocked: "bg-danger",
+};
+const NEUTRAL_MARKER = "bg-ink-4";
+
+function isWaitingOn(value: unknown): value is WaitingOn {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(LIVE_MARKER, value);
+}
 
 /** Toasts drop in from the top edge of the stack (instant with reduced motion, like every animation). */
 const TOAST_KEYFRAMES =
@@ -101,7 +125,10 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
       )}
       <div className="flex items-start gap-2.5">
         {item.subtle ? (
-          <span className="mt-[0.4375rem] h-1.5 w-1.5 shrink-0 animate-pulse-dot rounded-[2px] bg-accent" aria-hidden="true" />
+          <span
+            className={cn("mt-[0.4375rem] h-1.5 w-1.5 shrink-0 rounded-[2px]", item.waitingOn ? LIVE_MARKER[item.waitingOn] : NEUTRAL_MARKER)}
+            aria-hidden="true"
+          />
         ) : (
           <span className={cn("mt-0.5 flex shrink-0 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:stroke-[1.75]", style.iconClass)}>{style.icon}</span>
         )}
@@ -157,6 +184,7 @@ export function ToastProvider({ children, theme }: { children: ReactNode; theme?
       tone: input.tone ?? "info",
       durationMs: input.durationMs ?? (input.tone === "error" ? 6500 : DEFAULT_TOAST_MS),
       subtle: input.subtle ?? false,
+      waitingOn: isWaitingOn(input.waitingOn) ? input.waitingOn : null,
     };
     setItems((current) => {
       // the same message again replaces the one on screen instead of stacking
@@ -177,10 +205,13 @@ export function ToastProvider({ children, theme }: { children: ReactNode; theme?
       {/*
         The stack sits at the top right just under the bar, newest first. The bottom edge is where the actions live
         (message composers, drawer and dialog footers, the decision bar, the phone tab bar), so a toast never covers
-        them. Inside a portal it also moves left of the Ask Grok panel while that is open.
+        them. Inside a portal it also moves left of the Ask Grok panel while that is open. While a drawer is open it
+        never covers the drawer's header and status either: it moves into the page beside the panel when there is
+        room, and otherwise sits just above the drawer's footer (globals.css, [data-toast-stack]).
       */}
       <div
         aria-label="Notifications"
+        data-toast-stack=""
         data-theme={theme ?? scopeTheme}
         className={cn(
           "pointer-events-none fixed inset-x-3 top-[4.25rem] z-[100] flex flex-col items-stretch gap-2 sm:inset-x-auto sm:right-5 sm:w-[22.5rem]",
@@ -329,7 +360,10 @@ const PORTAL_LABEL: Record<Portal, string> = { client: "client portal", employee
 const PORTAL_TITLE: Record<Portal, string> = { client: "Client portal", employee: "Employee portal" };
 const LIVE_TOAST_GAP_MS = 2500;
 
-/** The command that starts the control plane on the port this browser is configured to call (API_BASE). */
+/**
+ * The command that starts the control plane on the port this browser is configured to call (API_BASE). PORT is set
+ * to the same port, so the backend also gives the bots (and its own routine runner) that address to call back on.
+ */
 function backendCommand(apiBase: string): string {
   let port = "8000";
   try {
@@ -338,16 +372,18 @@ function backendCommand(apiBase: string): string {
   } catch {
     /* not a URL: keep the default port */
   }
-  return `cd backend && uv run uvicorn app.main:app --port ${port}`;
+  return `cd backend && PORT=${port} uv run uvicorn app.main:app --port ${port}`;
 }
 
 const BACKEND_COMMAND = backendCommand(API_BASE);
 
 /**
- * Live titles of human actions start with the person's name ("Maya Okafor authorized $4,024.00 to …"). When that is
- * the signed-in user, the page that made the change has already confirmed it with its own toast.
+ * The live echo of the reader's own action. The page that made the change has already confirmed it with its own
+ * toast, so this one is not shown. The firm's titles of human actions start with the person's name ("Jordan Reyes
+ * approved …"); the client's own actions reach the client portal in the second person ("You authorized $4,024.00 to …").
  */
-function isOwnAction(title: string, userName: string | null): boolean {
+function isOwnAction(title: string, userName: string | null, portal: Portal): boolean {
+  if (portal === "client" && title.startsWith("You ")) return true;
   return !!userName && (title === userName || title.startsWith(`${userName} `));
 }
 
@@ -409,6 +445,8 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
       try {
         const session = await loadSession(portal);
         const meta = await publicApi.meta();
+        // the demo clock is set before the first page renders, so its first relative times are already right
+        setDemoToday(meta.demo_today);
         if (!cancelled) setBoot({ status: "ready", session, meta });
       } catch (error) {
         if (!cancelled) setBoot({ status: "error", error, retrying: false });
@@ -439,8 +477,10 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
     publicApi
       .meta()
       .then((meta) => {
+        setDemoToday(meta.demo_today);
+        // `now` moves on every read; only a real change of the firm's meta re-renders the portal
         setBoot((current) =>
-          current.status === "ready" && !sameJson(current.meta, meta) ? { ...current, meta } : current,
+          current.status === "ready" && !sameJson({ ...current.meta, now: null }, { ...meta, now: null }) ? { ...current, meta } : current,
         );
       })
       .catch(() => {
@@ -464,7 +504,7 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
       topics: ALL_TOPICS,
       client_id: null,
       workflow_id: null,
-      at: new Date().toISOString(),
+      at: demoNow().toISOString(),
       title: null,
     });
   }, [bus]);
@@ -510,7 +550,12 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
   );
 
   // ── live events: ONE SSE connection per portal, fanned out to useLive subscribers ──
-  const liveToast = useRef<{ lastAt: number; lastTitle: string; timer: number | null; pending: string | null }>({
+  const liveToast = useRef<{
+    lastAt: number;
+    lastTitle: string;
+    timer: number | null;
+    pending: { title: string; waitingOn: WaitingOn | null } | null;
+  }>({
     lastAt: 0,
     lastTitle: "",
     timer: null,
@@ -524,29 +569,29 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
   }, [userName]);
 
   const showLiveToast = useCallback(
-    (title: string) => {
+    (title: string, waitingOn: WaitingOn | null) => {
       const state = liveToast.current;
-      const emit = (text: string) => {
+      const emit = (text: string, move: WaitingOn | null) => {
         state.lastAt = Date.now();
         state.lastTitle = text;
-        toast({ title: text, tone: "info", subtle: true, durationMs: 4000 });
+        toast({ title: text, tone: "info", subtle: true, durationMs: 4000, waitingOn: move });
       };
       const now = Date.now();
       const wait = LIVE_TOAST_GAP_MS - (now - state.lastAt);
       if (title === state.lastTitle && now - state.lastAt < 10_000) return;
       if (wait <= 0 && state.timer === null) {
-        emit(title);
+        emit(title, waitingOn);
         return;
       }
       // inside the quiet window: remember only the newest title and show it when the window ends
-      state.pending = title;
+      state.pending = { title, waitingOn };
       if (state.timer === null) {
         state.timer = window.setTimeout(
           () => {
             state.timer = null;
             const next = state.pending;
             state.pending = null;
-            if (next && next !== state.lastTitle) emit(next);
+            if (next && next.title !== state.lastTitle) emit(next.title, next.waitingOn);
           },
           Math.max(50, wait),
         );
@@ -569,11 +614,11 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
       }
       const title = typeof event.title === "string" ? event.title.trim() : "";
       // the data views still refresh (above); only the echo of the user's own action is not toasted twice
-      if (title && (topics.includes("approvals") || topics.includes("workflows")) && !isOwnAction(title, userNameRef.current)) {
-        showLiveToast(title);
+      if (title && (topics.includes("approvals") || topics.includes("workflows")) && !isOwnAction(title, userNameRef.current, portal)) {
+        showLiveToast(title, isWaitingOn(event.waiting_on) ? event.waiting_on : null);
       }
     },
-    [bus, refreshMeta, showLiveToast],
+    [bus, portal, refreshMeta, showLiveToast],
   );
 
   const onLiveEventRef = useRef(onLiveEvent);

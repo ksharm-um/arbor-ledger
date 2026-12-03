@@ -1598,6 +1598,47 @@ html:has([data-theme-root="paper"]) {
   }
 }
 
+/* A toast never covers the drawer the reader is looking at: its header and status line come first. When there is
+   room, the stack moves into the page left of the panel (the drawer is 28, 40 or 56rem wide; the stack needs 22.5rem
+   and its gutters). Otherwise it sits at the bottom, just above the drawer's footer, whose height the Drawer
+   publishes as --drawer-foot. Outside the layers on purpose, so it wins over the stack's own placement utilities. */
+@media (width < 53rem) {
+  body:has([data-drawer="md"]) [data-toast-stack] {
+    top: auto;
+    bottom: calc(var(--drawer-foot, 0px) + 0.75rem);
+  }
+}
+@media (width >= 53rem) {
+  body:has([data-drawer="md"]) [data-toast-stack] {
+    right: calc(28rem + 1.25rem);
+    width: 22.5rem;
+  }
+}
+@media (width < 65rem) {
+  body:has([data-drawer="lg"]) [data-toast-stack] {
+    top: auto;
+    bottom: calc(var(--drawer-foot, 0px) + 0.75rem);
+  }
+}
+@media (width >= 65rem) {
+  body:has([data-drawer="lg"]) [data-toast-stack] {
+    right: calc(40rem + 1.25rem);
+    width: 22.5rem;
+  }
+}
+@media (width < 81rem) {
+  body:has([data-drawer="xl"]) [data-toast-stack] {
+    top: auto;
+    bottom: calc(var(--drawer-foot, 0px) + 0.75rem);
+  }
+}
+@media (width >= 81rem) {
+  body:has([data-drawer="xl"]) [data-toast-stack] {
+    right: calc(56rem + 1.25rem);
+    width: 22.5rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

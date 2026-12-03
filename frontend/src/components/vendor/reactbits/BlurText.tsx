@@ -10,6 +10,9 @@
  * - Visible :focus-visible ring and Enter / Space support when trigger="click" makes it interactive.
  * - React 19 lint: the completion callback ref is synced in an effect, the first phase is kept in state.
  * - Added a named export and exported the props type.
+ * - trigger="load" with the default blur effect (no custom keyframes, loop or colour) runs as a CSS animation that
+ *   starts with the first paint: the server HTML already carries the words, so a slow or script-less load still
+ *   shows the headline instead of a blank gap until hydration. Every other mode animates with motion as before.
  */
 'use client';
 
@@ -241,6 +244,17 @@ const buildRanks = (count: number, staggerFrom: BlurTextStaggerFrom, seedText: s
 const startPhase = (trigger: BlurTextTrigger): Phase =>
   trigger === 'load' ? 'in' : trigger === 'hover' || trigger === 'click' ? 'rest' : 'from';
 
+/*
+ * The CSS form of the default blur-in (see buildEffect's last branch): blurred, transparent and shifted, half-way at
+ * 50 %, then sharp and in place. Each word reads its blur, shift, duration and delay from custom properties. With
+ * reduced motion there is no animation at all, so no word waits out its delay invisible.
+ */
+const CSS_BLUR_IN =
+  '@keyframes arbor-blur-text-in{0%{filter:blur(var(--bt-blur));opacity:0;transform:var(--bt-from)}' +
+  '50%{filter:blur(var(--bt-half));opacity:.5;transform:var(--bt-mid)}100%{filter:blur(0px);opacity:1;transform:none}}' +
+  `.arbor-blur-text-in{animation:arbor-blur-text-in var(--bt-dur) ${CSS_EASE} var(--bt-delay) both}` +
+  '@media (prefers-reduced-motion: reduce){.arbor-blur-text-in{animation:none}}';
+
 const BlurText = ({
   text = '',
   as: Tag = 'p',
@@ -404,9 +418,33 @@ const BlurText = ({
   const dim = Math.min(6, Math.max(2, blur * 0.3));
   const pieceStyle: MotionStyle | undefined = fx.origin && !custom ? fx.origin : undefined;
 
+  // A one-off blur-in on load is plain CSS, so it never waits for hydration (see the header note).
+  const cssLoad = trigger === 'load' && effect === 'blur' && !custom && !loop && !fromColor;
+  const [shiftAxis, shiftSign] = AXES[direction] || AXES.top;
+  const shift = (px: number) => `translate${shiftAxis.toUpperCase()}(${px}px)`;
+  const cssVars = {
+    '--bt-blur': `${Math.max(0, blur)}px`,
+    '--bt-half': `${Math.max(0, blur) / 2}px`,
+    '--bt-from': shift(shiftSign * distance),
+    '--bt-mid': shift((-shiftSign * distance) / 10),
+    '--bt-dur': `${totalDuration}s`
+  } as CSSProperties;
+
   const renderPiece = (index: number): ReactNode => {
     const piece = pieces[index];
     const rank = ranks[index];
+    if (cssLoad) {
+      return (
+        <span
+          aria-hidden="true"
+          key={piece.key}
+          className="arbor-blur-text-in inline-block will-change-[transform,filter,opacity]"
+          style={{ ...cssVars, '--bt-delay': `${rank * stagger}s` } as CSSProperties}
+        >
+          {piece.content}
+        </span>
+      );
+    }
     const transition: Transition = reduceMotion
       ? INSTANT
       : phase === 'in'
@@ -461,6 +499,11 @@ const BlurText = ({
 
   return (
     <MotionConfig reducedMotion="user">
+      {cssLoad ? (
+        <style href="arbor-blur-text-in" precedence="default">
+          {CSS_BLUR_IN}
+        </style>
+      ) : null}
       <Tag
         ref={(node: HTMLElement | null) => {
           ref.current = node;

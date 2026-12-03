@@ -69,6 +69,38 @@ export function changePct(current: number, prior: number | null | undefined): st
   return `${change >= 0 ? "+" : ""}${(change * 100).toFixed(1)}%`;
 }
 
+// ───────────────────────────── the demo clock ─────────────────────────────
+/** meta.demo_today as a local calendar day, or null for the real clock. */
+let demoDay: { year: number; month: number; day: number } | null = null;
+
+/**
+ * Pins "now" to the demo date (meta.demo_today, "2026-11-30"). The portal provider calls it whenever it reads the
+ * firm's meta; null, an empty or an invalid value goes back to the real clock.
+ */
+export function setDemoToday(iso: string | null | undefined): void {
+  const parts = iso ? /^(\d{4})-(\d{2})-(\d{2})/.exec(iso) : null;
+  demoDay = parts ? { year: Number(parts[1]), month: Number(parts[2]), day: Number(parts[3]) } : null;
+}
+
+/**
+ * The interface's "now": the demo date with the browser's real time of day, so the demo always takes place on its
+ * pinned day while "just now" and "4m ago" still move. The real clock when no demo date is set. Every relative time
+ * ("2m ago", "Today", "Yesterday", how long a bot has been working) measures from this.
+ */
+export function demoNow(): Date {
+  const real = new Date();
+  if (!demoDay) return real;
+  return new Date(
+    demoDay.year,
+    demoDay.month - 1,
+    demoDay.day,
+    real.getHours(),
+    real.getMinutes(),
+    real.getSeconds(),
+    real.getMilliseconds(),
+  );
+}
+
 /** Parses "2026-11-30" as a LOCAL date (not UTC) and full ISO timestamps normally. */
 export function toDate(iso: string | null | undefined): Date | null {
   if (!iso) return null;
@@ -104,7 +136,7 @@ export function dateFull(iso: string | null | undefined): string {
 export function dateAbsolute(iso: string | null | undefined): string {
   const d = toDate(iso);
   if (!d) return "—";
-  const thisYear = d.getFullYear() === new Date().getFullYear();
+  const thisYear = d.getFullYear() === demoNow().getFullYear();
   return d.toLocaleDateString(
     "en-US",
     thisYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" },
@@ -123,11 +155,14 @@ export function timeOnly(iso: string | null | undefined): string {
   return d ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "—";
 }
 
-/** "just now", "3m ago", "2h ago", "4d ago", then the absolute date ("Nov 17", or "Nov 17, 2025" in another year) */
+/**
+ * "just now", "3m ago", "2h ago", "4d ago", then the absolute date ("Nov 17", or "Nov 17, 2025" in another year).
+ * Measured from the demo clock (`demoNow`).
+ */
 export function timeAgo(iso: string | null | undefined): string {
   const d = toDate(iso);
   if (!d) return "—";
-  const seconds = Math.round((Date.now() - d.getTime()) / 1000);
+  const seconds = Math.round((demoNow().getTime() - d.getTime()) / 1000);
   if (seconds < 0) return dateTime(iso);
   if (seconds < 45) return "just now";
   if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))}m ago`;

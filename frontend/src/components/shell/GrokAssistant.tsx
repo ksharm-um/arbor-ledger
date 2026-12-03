@@ -26,7 +26,18 @@ type ChatMessage =
 
 const PERSONA: Record<
   Portal,
-  { bot: BotId; name: string; subtitle: string; heading: string; blurb: string; placeholder: string; starters: string[] }
+  {
+    bot: BotId;
+    name: string;
+    subtitle: string;
+    heading: string;
+    /** with a Grok API key */
+    blurb: string;
+    /** without one: the simulation answers, so the copy does not say Grok does */
+    blurbOffline: string;
+    placeholder: string;
+    starters: string[];
+  }
 > = {
   client: {
     bot: "client_relations",
@@ -34,6 +45,7 @@ const PERSONA: Record<
     subtitle: "Client Relations · answers from your books",
     heading: "Ask anything about your business",
     blurb: "Grok reads your live books, bills and to-dos and answers in plain English.",
+    blurbOffline: "Answers come from your live books, bills and to-dos, in plain English.",
     placeholder: "Ask about cash, bills, margin, to-dos…",
     starters: [
       "How much cash do we have?",
@@ -48,6 +60,7 @@ const PERSONA: Record<
     subtitle: "Chief of Staff · your firm at a glance",
     heading: "What do you want to know?",
     blurb: "Grok reads every client's books, the workflow queue and the bot activity log.",
+    blurbOffline: "Answers come from every client's books, the workflow queue and the bot activity log.",
     placeholder: "Ask about clients, workflows, decisions, bots…",
     starters: [
       "What needs me right now?",
@@ -217,14 +230,18 @@ export function GrokAssistant({
 
   const lastAssistantId = [...messages].reverse().find((message) => message.role === "assistant")?.id;
   const canSend = input.trim().length > 0 && !pending;
+  // The chat endpoint calls the Grok API only when a key is configured; otherwise the simulation answers, and the
+  // copy says where the answers come from instead of naming Grok.
+  const live = meta.ai.grok_api;
+  const controller = client?.controller_name ? firstName(client.controller_name) : "your controller";
   const footnote =
     portal === "client"
-      ? `Grok answers from your books. For tax or legal questions it connects you with ${
-          client?.controller_name ? firstName(client.controller_name) : "your controller"
-        }.`
-      : "Grok reads across every client. It can draft; it never approves or sends for you.";
-  // The chat endpoint calls the Grok API only when a key is configured; otherwise the simulation answers.
-  const live = meta.ai.grok_api;
+      ? live
+        ? `Grok answers from your books. For tax or legal questions it connects you with ${controller}.`
+        : `Answers come from your books. For tax or legal questions, ask ${controller}.`
+      : live
+        ? "Grok reads across every client. It can draft; it never approves or sends for you."
+        : "Answers come from every client's books. The assistant can draft, but it never approves or sends for you.";
   const answerMode = (reply: ChatReply) => (reply.mode === "grok_api" ? MODE_LIVE : live ? MODE_FALLBACK : MODE_NO_KEY);
 
   return (
@@ -279,7 +296,7 @@ export function GrokAssistant({
           {messages.length === 0 && !pending && !error ? (
             <div>
               <h2 className="text-[0.9375rem] font-semibold tracking-tight text-ink">{persona.heading}</h2>
-              <p className="mt-1 text-[0.8125rem] leading-5 text-ink-3">{persona.blurb}</p>
+              <p className="mt-1 text-[0.8125rem] leading-5 text-ink-3">{live ? persona.blurb : persona.blurbOffline}</p>
               <p className="ui-label mt-7">Try asking</p>
               <ul className="mt-2 divide-y divide-line border-y border-line">
                 {starters.map((starter) => (

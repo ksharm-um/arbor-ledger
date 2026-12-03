@@ -209,7 +209,6 @@ function TotalRow({
   sub,
   priorSub,
   changeSub,
-  amountClassName,
 }: {
   label: ReactNode;
   amount: ReactNode;
@@ -221,8 +220,6 @@ function TotalRow({
   sub?: ReactNode;
   priorSub?: ReactNode;
   changeSub?: ReactNode;
-  /** colour for the amount when the amount itself is a movement (net change in cash) */
-  amountClassName?: string;
 }) {
   const weight = level === "subtotal" ? "font-medium" : "font-semibold";
   const cell = cn(edge, ROW_PAD[level], RULE[level], "align-top");
@@ -234,7 +231,7 @@ function TotalRow({
         {label}
         {sub ? <span className={subLine}>{sub}</span> : null}
       </th>
-      <td className={cn(cell, num, weight, level === "grand" && "text-[0.875rem]", amountClassName ?? "text-ink")}>{value}</td>
+      <td className={cn(cell, num, weight, level === "grand" && "text-[0.875rem]", "text-ink")}>{value}</td>
       {showPrior ? (
         <>
           <td className={cn(cell, num, "text-ink-3")}>
@@ -449,12 +446,12 @@ export function CashFlowTable({ cf, className }: { cf: CashFlow; className?: str
           ))}
           <TotalRow label="Total cash out" amount={-totalOut} showPrior={false} />
 
+          {/* a movement, in ink with its sign: colour in this product says whose move it is, not good or bad news */}
           <TotalRow
             level="total"
             label="Net change in cash"
             amount={isZero(cf.net_change) ? money(0) : signedMoney(cf.net_change)}
             showPrior={false}
-            amountClassName={isZero(cf.net_change) ? "text-ink" : cf.net_change > 0 ? "text-ok-fg" : "text-danger-fg"}
           />
           <TotalRow level="grand" label="Closing cash" amount={cf.closing_cash} showPrior={false} />
         </tbody>

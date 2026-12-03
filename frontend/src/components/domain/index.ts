@@ -2,7 +2,7 @@
  * Arbor Ledger domain components - import everything from "@/components/domain".
  * Usage reference with one example per export: docs/FRONTEND_KIT_DOMAIN.md
  */
-export { StatusChip, GuardrailBadge, HealthChip, DriverBadge, AiModeBadge, PulseDot, statusInfo, GUARDRAIL_TONE } from "./chips";
+export { StatusChip, GuardrailBadge, HealthChip, DriverBadge, AiModeBadge, PulseDot, statusInfo, useStatusViewer, GUARDRAIL_TONE } from "./chips";
 export type { StatusKind } from "./chips";
 export { Marker, StatusText } from "./chips";
 

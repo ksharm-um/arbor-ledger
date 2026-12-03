@@ -5,8 +5,9 @@ import { Badge, TONE_CLASS } from "@/components/ui";
 import { GUARDRAILS } from "@/lib/bots";
 import { DRIVERS, driverName, isDriverKey } from "@/lib/drivers";
 import { titleCase } from "@/lib/format";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import type { AiMode, Driver, GuardrailClass, Health } from "@/lib/types";
+import type { AiMode, ApprovalKind, Driver, GuardrailClass, Health } from "@/lib/types";
 import type { Tone } from "./shared";
 
 /*
@@ -121,7 +122,8 @@ const STATUS: Record<StatusKind, Record<string, StatusDef>> = {
     paused: { tone: "amber", label: "Paused" },
     completed: { tone: "slate", label: "Completed" },
     failed: { tone: "rose", label: "Failed" },
-    rejected: { tone: "rose", label: "Rejected" },
+    // a person stopped it: finished, nobody's move (red is for blocked work)
+    rejected: { tone: "slate", label: "Rejected" },
     cancelled: { tone: "slate", label: "Cancelled" },
   },
   step: {
@@ -132,6 +134,9 @@ const STATUS: Record<StatusKind, Record<string, StatusDef>> = {
     skipped: { tone: "slate", label: "Skipped" },
     failed: { tone: "rose", label: "Failed" },
     blocked: { tone: "rose", label: "Blocked" },
+    // the step where a person stopped the workflow
+    rejected: { tone: "slate", label: "Rejected" },
+    cancelled: { tone: "slate", label: "Cancelled" },
   },
   task: {
     queued: { tone: "slate", label: "Queued" },
@@ -144,15 +149,23 @@ const STATUS: Record<StatusKind, Record<string, StatusDef>> = {
     failed: { tone: "rose", label: "Failed" },
     blocked: { tone: "rose", label: "Blocked" },
   },
+  // Documents live in the client's vault: the binding labels are the client's words, the firm's are in EMPLOYEE_LABELS.
   doc: {
     received: { tone: "slate", label: "Received" },
     extracting: { tone: "teal", label: "Reading", pulse: true },
     extracted: { tone: "emerald", label: "Extracted" },
-    needs_review: { tone: "amber", label: "In review" },
+    // an accountant looks at it: an unusual bill, or an upload that is not a readable bill
+    needs_review: { tone: "amber", label: "With your accountant" },
+    // booked and double-checked
     processed: { tone: "slate", label: "Processed" },
+    // the payment waits on the client's authorization
+    awaiting_authorization: { tone: "blue", label: "Waiting on you" },
+    paid: { tone: "slate", label: "Paid" },
     blocked: { tone: "rose", label: "Blocked" },
-    duplicate: { tone: "amber", label: "Duplicate" },
-    rejected: { tone: "rose", label: "Rejected" },
+    // stopped before it was booked a second time: nothing left to do
+    duplicate: { tone: "slate", label: "Duplicate" },
+    // the client declined the payment, or the firm rejected the entry: finished, nobody's move
+    rejected: { tone: "slate", label: "Declined" },
   },
   bill: {
     processing: { tone: "teal", label: "Processing", pulse: true },
@@ -162,11 +175,13 @@ const STATUS: Record<StatusKind, Record<string, StatusDef>> = {
     approved: { tone: "emerald", label: "Approved" },
     paid: { tone: "slate", label: "Paid" },
     blocked: { tone: "rose", label: "Blocked" },
-    rejected: { tone: "rose", label: "Rejected" },
+    // declined by the client or rejected by the firm: finished, nobody's move
+    rejected: { tone: "slate", label: "Declined" },
   },
   invoice: {
     open: { tone: "slate", label: "Open" },
-    overdue: { tone: "rose", label: "Overdue" },
+    // the client's to chase, the same colour on every page of both portals
+    overdue: { tone: "blue", label: "Overdue" },
     paid: { tone: "slate", label: "Paid" },
   },
   approval: {
@@ -262,23 +277,40 @@ const STATUS: Record<StatusKind, Record<string, StatusDef>> = {
  * "Needs you" everywhere (status, lanes, tabs).
  */
 const EMPLOYEE_LABELS: Partial<Record<StatusKind, Record<string, string>>> = {
-  bill: { awaiting_authorization: "Awaiting client OK" },
+  bill: { awaiting_authorization: "Awaiting client OK", rejected: "Rejected" },
   workflow: { awaiting_employee: "Needs you" },
   task: { awaiting_employee: "Needs you" },
+  doc: { needs_review: "In review", awaiting_authorization: "Waiting on the client", rejected: "Rejected" },
 };
 const CLIENT_LABELS: Partial<Record<StatusKind, Record<string, string>>> = {
   workflow: { awaiting_client: "Needs your OK", awaiting_employee: "With your accountant", running: "We're on it" },
   task: { awaiting_client: "Needs your OK", awaiting_employee: "With your accountant" },
-  doc: { needs_review: "In review" },
 };
 
-/** Resolves a status to its tone + human label (exported for filters, legends and CSV exports). */
+/** A status the vocabulary does not know: its words, in neutral ink. A document reads "In review". */
+function unknownStatus(kind: StatusKind, status: string): StatusDef {
+  return { tone: "slate", label: kind === "doc" ? "In review" : titleCase(status) || "Unknown" };
+}
+
+/**
+ * Resolves a status to its tone + human label (exported for filters, legends and CSV exports). Pass the `viewer`
+ * wherever the reader is known: without it a status reads in its binding words (for documents, the client's).
+ */
 export function statusInfo(kind: StatusKind, status: string, viewer?: "client" | "employee"): StatusDef {
   const def = STATUS[kind]?.[status];
-  if (!def) return { tone: "slate", label: titleCase(status) || "Unknown" };
+  if (!def) return unknownStatus(kind, status);
   const override =
     viewer === "employee" ? EMPLOYEE_LABELS[kind]?.[status] : viewer === "client" ? CLIENT_LABELS[kind]?.[status] : undefined;
   return override ? { ...def, label: override } : def;
+}
+
+/**
+ * Who is reading: the `viewer` when it is given, else the side of the nearest theme scope. The client portal (and any
+ * preview of it inside the firm's portal) is drawn in "paper", the firm's portal in "console".
+ */
+export function useStatusViewer(viewer?: "client" | "employee"): "client" | "employee" {
+  const theme = useTheme();
+  return viewer ?? (theme === "paper" ? "client" : "employee");
 }
 
 /**
@@ -296,14 +328,19 @@ export function StatusChip({
   kind: StatusKind;
   status: string;
   className?: string;
-  /** optional: rewords "your"-style labels for the reader (default = the binding labels) */
+  /**
+   * optional: rewords "your"-style labels for the reader. Left out, the reader is the side of the nearest theme
+   * scope (paper = the client, console = the firm), so a document reads "Waiting on you" to the client and
+   * "Waiting on the client" to the firm.
+   */
   viewer?: "client" | "employee";
   /** "quiet" (default) = marker plus words · "tag" = boxed */
   variant?: "quiet" | "tag";
   /** let a long label wrap instead of being cut with an ellipsis. Default false (one line). */
   wrap?: boolean;
 }) {
-  const def = statusInfo(kind, status, viewer);
+  const reader = useStatusViewer(viewer);
+  const def = statusInfo(kind, status, reader);
   if (def.plain) {
     return (
       <span
@@ -338,16 +375,23 @@ export const GUARDRAIL_TONE: Record<GuardrailClass, Tone> = { A: "emerald", B: "
 /** Guardrail class: a 16px letter tile in the class colour, followed by its label (`compact` = the tile alone). */
 export function GuardrailBadge({
   klass,
+  kind,
   compact = false,
+  dimmed = false,
   className,
 }: {
   klass: GuardrailClass;
+  kind?: ApprovalKind;
   compact?: boolean;
+  /** quiet the tile (a step still ahead, a resolved item); the words for screen readers keep full contrast */
+  dimmed?: boolean;
   className?: string;
 }) {
   const g = GUARDRAILS[klass];
   if (!g) return null;
-  const tip = `Class ${g.klass} · ${g.label}: ${g.description}`;
+  const label = klass === "C" && (kind === "transaction_explanation" || kind === "missing_document")
+    ? "Client input" : kind === "payment_authorization" ? "Client authorization" : g.label;
+  const tip = `Class ${g.klass} · ${label}: ${g.description}`;
   return (
     <span title={tip} className={cn(STATUS_TEXT, className)}>
       <span
@@ -355,18 +399,19 @@ export function GuardrailBadge({
         className={cn(
           TONE_CLASS[GUARDRAIL_TONE[klass]],
           "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-[color:var(--tone-border)] bg-[var(--tone-bg)] text-[0.625rem] font-semibold leading-none text-[var(--tone-fg)]",
+          dimmed && "opacity-55",
         )}
       >
         {g.klass}
       </span>
       {compact ? (
         <span className="sr-only">
-          Class {g.klass} · {g.label}
+          Class {g.klass} · {label}
         </span>
       ) : (
         <span className="min-w-0 truncate">
           <span className="sr-only">Class {g.klass} · </span>
-          {g.label}
+          {label}
         </span>
       )}
     </span>

@@ -994,6 +994,21 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
+  /* The native radio lies transparent over its whole option, so its hit area is the option you see (the face beside
+     it draws the state). Keyboard and screen readers use it as an ordinary radio. */
+  .uv-seg-input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .uv-seg-input:disabled {
+    cursor: not-allowed;
+  }
   .uv-seg-face {
     display: flex;
     height: var(--uv-seg-h);

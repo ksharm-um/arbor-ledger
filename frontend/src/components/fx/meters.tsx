@@ -44,6 +44,11 @@ const SEGMENT: Record<"xs" | "sm" | "md", { bar: string; cell: string }> = {
 };
 /** More cells than this stop reading as cells; the bar then shows the same proportion with fewer of them. */
 const MAX_CELLS = 24;
+/**
+ * A filled cell must stand apart from an empty one (the line-2 track) at a glance, so a neutral bar fills in ink-3:
+ * a full 6 of 6 never looks like an empty track. The other tones fill as everywhere else.
+ */
+const SEGMENT_FILL: Record<MeterTone, string> = { ...FILL, muted: "bg-ink-3" };
 
 /**
  * Discrete progress: `total` cells, the first `value` filled. `activeIndex` (0-based) marks the cell in progress:
@@ -98,13 +103,13 @@ export function SegmentBar({
             className={cn(
               "relative min-w-[3px] flex-1 overflow-hidden transition-colors duration-300",
               shape.cell,
-              !isActive && index < filled ? FILL[tone] : "bg-line-2",
+              !isActive && index < filled ? SEGMENT_FILL[tone] : "bg-line-2",
             )}
           >
             {isActive ? (
               <>
-                <span className={cn("absolute inset-0 opacity-35", FILL[tone])} />
-                <span className={cn("absolute inset-0 animate-pulse opacity-0", FILL[tone])} />
+                <span className={cn("absolute inset-0 opacity-35", SEGMENT_FILL[tone])} />
+                <span className={cn("absolute inset-0 animate-pulse opacity-0", SEGMENT_FILL[tone])} />
               </>
             ) : null}
           </span>

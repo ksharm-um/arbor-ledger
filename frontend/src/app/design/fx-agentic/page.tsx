@@ -876,7 +876,7 @@ export default function FxAgenticPage() {
           <span className="text-ink">FleetFlow</span>, <span className="text-ink">ToolCall</span>, <span className="text-ink">Thinking</span>,{" "}
           <span className="text-ink">WorkingRow</span>, <span className="text-ink">WhoseMove</span> and <span className="text-ink">PaymentCard</span>. Import
           them from <span className="font-mono text-xs text-ink">@/components/fx</span>.{" "}
-          <Link href="/design" className="text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink-3">
+          <Link href="/design" className="-my-1.5 inline-block py-1.5 text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink-3">
             Back to the reference
           </Link>
         </p>

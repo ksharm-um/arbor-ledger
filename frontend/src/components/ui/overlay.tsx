@@ -279,6 +279,25 @@ export function Drawer({
 }: DrawerProps) {
   const { panelRef, requestClose } = useOverlay(open, onClose, dismissible);
   const titleId = useId();
+  const footRef = useRef<HTMLDivElement | null>(null);
+  const hasFooter = Boolean(footer);
+
+  // The toast stack sits just above this footer when there is no room beside the panel (globals.css,
+  // [data-toast-stack]): its height is published as --drawer-foot while the drawer is open.
+  useEffect(() => {
+    const foot = footRef.current;
+    if (!open || !hasFooter || !foot) return;
+    const root = document.documentElement;
+    const write = () => root.style.setProperty("--drawer-foot", `${Math.ceil(foot.getBoundingClientRect().height)}px`);
+    write();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(write);
+    observer?.observe(foot);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty("--drawer-foot");
+    };
+  }, [open, hasFooter]);
+
   if (!open) return null;
 
   return (
@@ -295,6 +314,7 @@ export function Drawer({
           aria-modal="true"
           aria-labelledby={titleId}
           tabIndex={-1}
+          data-drawer={width}
           className={cn(
             "absolute inset-y-0 right-0 flex w-full animate-slide-in-right flex-col border-l border-line bg-raised text-ink shadow-float outline-none",
             DRAWER_WIDTH[width],
@@ -321,7 +341,7 @@ export function Drawer({
           <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", padded && "px-4 py-4 sm:px-5")}>{children}</div>
           {footer ? (
             // ui-drawer-foot: on a phone the buttons share each row evenly (globals.css); classes on them still win
-            <div className="ui-drawer-foot flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-well/60 px-4 py-3 sm:px-5">
+            <div ref={footRef} className="ui-drawer-foot flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-well/60 px-4 py-3 sm:px-5">
               {footer}
             </div>
           ) : null}

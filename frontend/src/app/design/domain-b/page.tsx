@@ -1227,7 +1227,7 @@ export default function DomainBPage() {
     <div className="min-h-dvh">
       <ThemeScope theme="console" root className="border-b border-line bg-canvas px-4 pt-5 sm:px-8">
         <p className="ui-label mb-1.5">
-          <Link href="/design" className="underline-offset-4 hover:text-ink hover:underline">
+          <Link href="/design" className="-my-1.5 inline-block py-1.5 underline-offset-4 hover:text-ink hover:underline">
             Arbor Ledger design system
           </Link>{" "}
           · domain components, part B

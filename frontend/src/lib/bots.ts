@@ -55,6 +55,6 @@ export function actorLabel(actor: string | null | undefined): string {
 export const GUARDRAILS: Record<GuardrailClass, { klass: GuardrailClass; label: string; short: string; description: string }> = {
   A: { klass: "A", label: "Automate", short: "Auto", description: "Validated routine work under approved rules." },
   B: { klass: "B", label: "Employee review", short: "Review", description: "Unusual entries, policy choices, close sign-off and learning deployment." },
-  C: { klass: "C", label: "Client authorize", short: "Authorize", description: "Payments, payroll and commitments need the client." },
+  C: { klass: "C", label: "Client decision", short: "Client", description: "The client answers questions about their books and authorizes payments and commitments." },
   D: { klass: "D", label: "Block / escalate", short: "Blocked", description: "Unverified bank changes, fraud signals, missing authority or cross-client access." },
 };

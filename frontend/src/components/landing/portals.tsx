@@ -33,8 +33,9 @@ function ClientPreview() {
         <div className="min-w-0">
           <p className="text-xs text-ink-3">Cash in the bank</p>
           <Figure value={74783.03} dimCents animate={false} className="ui-figure mt-2 block text-[1.75rem]" />
+          {/* a movement, in ink with its sign, as on the client's Home: colour says whose move it is */}
           <p className="mt-2 text-xs text-ink-3">
-            <span className="font-medium text-ok-fg">+$7,596.13</span> over 30 days
+            <span className="font-medium text-ink-2">+$7,596.13</span> over 30 days
           </p>
         </div>
         <Sparkline values={CASH_TREND} width={112} height={40} className="mb-1 shrink-0 text-accent" />
@@ -44,7 +45,7 @@ function ClientPreview() {
           <p className="line-clamp-2 text-[0.8125rem] font-medium leading-5 text-ink">Authorize $4,024.00 to Mitten Coffee Importers</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-info-fg">
             <Marker tone="blue" />
-            Needs your OK · due Dec 9
+            Needs your OK · due Dec 13
           </p>
         </div>
         <GuardrailBadge klass="C" compact />

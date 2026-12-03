@@ -79,6 +79,14 @@ function TopNav({ items, pathname }: { items: NavItem[]; pathname: string }) {
   );
 }
 
+/**
+ * The link's name when it carries a count: the destination first, then the count ("To-do, 1 pending"). In the tab
+ * bar the badge sits on the icon, before the label, so without it the link would read "1 pending to-dos To-do".
+ */
+function tabName(item: NavItem): string | undefined {
+  return typeof item.count === "number" && item.count > 0 ? `${item.label}, ${item.count} pending` : undefined;
+}
+
 /** Phones: the same five destinations as a fixed tab bar that respects the safe area. */
 function TabBar({ items, pathname }: { items: NavItem[]; pathname: string }) {
   return (
@@ -97,6 +105,7 @@ function TabBar({ items, pathname }: { items: NavItem[]; pathname: string }) {
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}
+                  aria-label={tabName(item)}
                   className={cn(
                     "relative flex h-full flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium leading-none outline-offset-[-2px] transition-colors",
                     active ? "text-ink" : "text-ink-3",

@@ -388,11 +388,16 @@ export function GlobalSearch({ className }: { className?: string }) {
                                   className={ITEM_CLASS}
                                 >
                                   <Icon strokeWidth={1.75} aria-hidden="true" />
+                                  {/* on the highlighted row (its hover wash) the quiet lines step up to ink-2, so they keep 4.5:1 */}
                                   <span className="min-w-0 flex-1">
                                     <span className="block truncate text-[0.8125rem] font-medium leading-[1.125rem] text-ink">{item.title}</span>
-                                    {subtitle && <span className="block truncate text-xs leading-[1.125rem] text-ink-3">{subtitle}</span>}
+                                    {subtitle && (
+                                      <span className="block truncate text-xs leading-[1.125rem] text-ink-3 group-data-[selected=true]/row:text-ink-2">
+                                        {subtitle}
+                                      </span>
+                                    )}
                                   </span>
-                                  <span className="shrink-0 font-mono text-[0.6875rem] text-ink-3">{item.id}</span>
+                                  <span className="shrink-0 font-mono text-[0.6875rem] text-ink-3 group-data-[selected=true]/row:text-ink-2">{item.id}</span>
                                   <CornerDownLeft
                                     aria-hidden="true"
                                     strokeWidth={1.75}

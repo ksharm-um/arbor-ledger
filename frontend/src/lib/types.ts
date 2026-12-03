@@ -50,6 +50,13 @@ export interface Meta {
   ai: AiMode;
   demo_users: User[];
   system_paused: boolean;
+  /**
+   * The demo clock's date ("2026-11-30"). When it is set, "now" everywhere is this date plus the real local time of
+   * day (lib/format.ts `demoNow`). Absent on an older backend: the real clock is used.
+   */
+  demo_today?: string | null;
+  /** the backend's current demo-clock timestamp (ISO) */
+  now?: string | null;
 }
 
 export interface Session {
@@ -364,10 +371,15 @@ export type DocStatus =
   | "received"
   | "extracting"
   | "extracted"
+  /** an accountant looks at it: an unusual bill, or an upload that is not a readable bill */
   | "needs_review"
   | "processed"
+  /** the bill waits on the client's payment authorization */
+  | "awaiting_authorization"
+  | "paid"
   | "blocked"
   | "duplicate"
+  /** the client declined the payment, or the firm rejected the entry or the workflow */
   | "rejected";
 
 export interface ExtractionLine {
@@ -444,7 +456,8 @@ export type WorkflowStatus =
   | "failed"
   | "rejected"
   | "cancelled";
-export type StepStatus = "pending" | "running" | "waiting" | "done" | "skipped" | "failed" | "blocked";
+/** `rejected` / `cancelled`: the step where a person stopped the workflow (failed is kept for real failures) */
+export type StepStatus = "pending" | "running" | "waiting" | "done" | "skipped" | "failed" | "blocked" | "rejected" | "cancelled";
 export type Actor = BotId | "employee" | "client" | "system";
 
 export interface WorkflowStep {
@@ -548,7 +561,14 @@ export interface ActivityEvent {
   verdict: GuardrailClass | null;
   evidence_refs: string[];
   client_visible: boolean;
+  /** the client's wording of a client-visible event (second person); `title` is always the firm's voice */
+  client_title?: string | null;
+  /** whose move it is after this event */
+  waiting_on?: WaitingOn | null;
 }
+
+/** Whose move it is after an event: the bots, the firm's employee, the client, or nobody because it is blocked. */
+export type WaitingOn = "bots" | "employee" | "client" | "blocked";
 
 // ───────────────────────────── approvals (decision packages) ─────────────────────────────
 export type ApprovalKind =
@@ -1205,5 +1225,8 @@ export interface LiveEvent {
   client_id: string | null;
   workflow_id: string | null;
   at: string;
+  /** in the reader's voice: the client stream sends the client's wording, the employee stream the firm's */
   title: string | null;
+  /** whose move it is after the event; null (or absent) = nobody in particular, the toast keeps a neutral marker */
+  waiting_on?: WaitingOn | null;
 }

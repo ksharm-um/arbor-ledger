@@ -85,8 +85,11 @@ export interface FlowNode {
   id: string;
   label: string;
   actor: FlowActor;
-  /** left out on every node, the flow is a neutral map (or follows `activeId` alone) */
-  status?: "pending" | "active" | "waiting" | "done" | "blocked" | "skipped";
+  /**
+   * left out on every node, the flow is a neutral map (or follows `activeId` alone). `failed` is a real failure
+   * (danger); `rejected` / `cancelled` is where a person stopped the work (neutral).
+   */
+  status?: "pending" | "active" | "waiting" | "done" | "blocked" | "skipped" | "failed" | "rejected" | "cancelled";
   klass?: GuardrailClass | null;
   /** one short line under the actor; on the current step it takes the colour of whose move it is */
   note?: string;
@@ -186,7 +189,15 @@ const SPOKEN: Record<NodeStatus, string> = {
   done: "done",
   blocked: "blocked",
   skipped: "skipped",
+  failed: "failed",
+  rejected: "rejected",
+  cancelled: "cancelled",
 };
+
+/** Where a person stopped the work: finished, nobody's move, so it is drawn in neutral ink. */
+function isStopped(status: NodeStatus | undefined): boolean {
+  return status === "rejected" || status === "cancelled";
+}
 
 /** Who does a step, in words: "Accounting bot", "System", "Client", "Accountant", or "You" for the viewer. */
 function actorName(actor: FlowActor, viewer?: Person): string {
@@ -230,8 +241,14 @@ function waitsOn(node: FlowNode): Person {
 function toneOf(node: FlowNode, status: NodeStatus | undefined): Tone | null {
   if (status === "active") return "accent";
   if (status === "waiting") return waitsOn(node) === "client" ? "info" : "warn";
-  if (status === "blocked") return "danger";
+  if (status === "blocked" || status === "failed") return "danger";
   return null;
+}
+
+/** A stopped step in the reader's words: the client reads a rejection as "Declined". */
+function stoppedWord(status: "rejected" | "cancelled", viewer?: Person): string {
+  if (status === "cancelled") return "Cancelled";
+  return viewer === "client" ? "Declined" : "Rejected";
 }
 
 /** What the current step says when it has no note of its own. */
@@ -242,6 +259,8 @@ function stateWords(node: FlowNode, status: NodeStatus | undefined, viewer?: Per
     return person === viewer ? "Waiting on you" : person === "client" ? "Waiting on client" : "Waiting on accountant";
   }
   if (status === "blocked") return "Blocked";
+  if (status === "failed") return "Failed";
+  if (status === "rejected" || status === "cancelled") return stoppedWord(status, viewer);
   return undefined;
 }
 
@@ -307,7 +326,7 @@ function FlowStep({
           <span className={cn("mt-0.5 block break-words text-ink-3", s.meta)}>{actorLine}</span>
           {note || node.klass ? (
             <span className={cn("mt-1.5 flex items-start gap-1.5", s.meta)}>
-              {node.klass ? <GuardrailBadge klass={node.klass} compact className={quiet ? "opacity-55" : undefined} /> : null}
+              {node.klass ? <GuardrailBadge klass={node.klass} compact dimmed={quiet} /> : null}
               {note ? (
                 <span className={cn("line-clamp-3 min-w-0", tone ? cn("font-medium", TONE[tone].text) : "text-ink-3")} title={note}>
                   {note}
@@ -389,7 +408,9 @@ export function BotFlow({
       ? -1
       : activeId !== undefined
         ? nodes.findIndex((node) => node.id === activeId)
-        : nodes.findIndex((node) => node.status === "active" || node.status === "waiting" || node.status === "blocked");
+        : nodes.findIndex(
+            (node) => node.status === "active" || node.status === "waiting" || node.status === "blocked" || node.status === "failed" || isStopped(node.status),
+          );
   // a node without a status takes one from its place relative to the current step
   const statuses: (NodeStatus | undefined)[] = nodes.map(
     (node, i) => node.status ?? (activeIndex < 0 ? undefined : i < activeIndex ? "done" : i === activeIndex ? "active" : "pending"),
@@ -491,8 +512,10 @@ const STEP_STATUS: Record<WorkflowStep["status"], NodeStatus> = {
   waiting: "waiting",
   done: "done",
   skipped: "skipped",
-  failed: "blocked",
+  failed: "failed",
   blocked: "blocked",
+  rejected: "rejected",
+  cancelled: "cancelled",
 };
 
 function stepActor(actor: string): FlowActor {
@@ -513,6 +536,10 @@ function stepNote(step: WorkflowStep, viewer?: Person): string | undefined {
       return "Blocked";
     case "failed":
       return "Failed";
+    // where a person stopped the work: the outcome in their words ("Rejected by Jordan Reyes: …"), neutral
+    case "rejected":
+    case "cancelled":
+      return typeof step.summary === "string" && step.summary.trim() ? readableText(step.summary) : stoppedWord(step.status, viewer);
     // the step's own summary is API prose: its ISO dates read like every other date
     case "skipped":
       return typeof step.summary === "string" ? readableText(step.summary) : "Skipped";
@@ -522,9 +549,10 @@ function stepNote(step: WorkflowStep, viewer?: Person): string | undefined {
 }
 
 /**
- * Real workflow steps as BotFlow nodes, read the way WorkflowStepper reads them: running = active, failed counts
- * as blocked, and the current step is the first running / waiting / blocked / failed one, else the first pending
- * one, else none (everything is finished). `viewer` says "Waiting on you" for the reader's own steps.
+ * Real workflow steps as BotFlow nodes, read the way WorkflowStepper reads them: running = active, and the current
+ * step is the first running / waiting / blocked / failed one, or the one where a person rejected or cancelled the
+ * workflow, else the first pending one, else none (everything is finished). `viewer` says "Waiting on you" for the
+ * reader's own steps.
  */
 export function flowFromWorkflow(
   workflow: Pick<Workflow, "steps">,
@@ -545,7 +573,15 @@ export function flowFromWorkflow(
       waitsOn: step.waiting_on,
     };
   });
-  let current = steps.findIndex((s) => s.status === "running" || s.status === "waiting" || s.status === "blocked" || s.status === "failed");
+  let current = steps.findIndex(
+    (s) =>
+      s.status === "running" ||
+      s.status === "waiting" ||
+      s.status === "blocked" ||
+      s.status === "failed" ||
+      s.status === "rejected" ||
+      s.status === "cancelled",
+  );
   if (current < 0) current = steps.findIndex((s) => s.status === "pending");
   return { nodes, activeId: current >= 0 ? nodes[current].id : null };
 }

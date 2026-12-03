@@ -1,5 +1,6 @@
 /*
  * Styles required by vendored components: Magic UI (magicui.design).
+ * Licence: MIT. See THIRD_PARTY_NOTICES.md.
  * Imported by app/globals.css. Keyframes and classes here must be uniquely prefixed.
  *
  * Each block is the Tailwind 4 form of a registry item's `cssVars.theme` + `css` (https://magicui.design/r/<slug>.json).

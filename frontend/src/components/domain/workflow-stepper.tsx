@@ -24,9 +24,20 @@ function waitingText(step: WorkflowStep, viewer?: Viewer): string {
   return "Waiting";
 }
 
-/** The step the workflow is "on": the first active one, else the first pending one, else -1 (all finished). */
+/**
+ * The step the workflow is "on": the first active one (or the one where it failed, or where a person rejected or
+ * cancelled it), else the first pending one, else -1 (all finished).
+ */
 function currentIndex(steps: WorkflowStep[]): number {
-  const active = steps.findIndex((s) => s.status === "running" || s.status === "waiting" || s.status === "blocked" || s.status === "failed");
+  const active = steps.findIndex(
+    (s) =>
+      s.status === "running" ||
+      s.status === "waiting" ||
+      s.status === "blocked" ||
+      s.status === "failed" ||
+      s.status === "rejected" ||
+      s.status === "cancelled",
+  );
   if (active >= 0) return active;
   return steps.findIndex((s) => s.status === "pending");
 }
@@ -45,6 +56,11 @@ function statusText(step: WorkflowStep, viewer?: Viewer): { text: string; classN
       return { text: "Blocked", className: "text-danger-fg" };
     case "failed":
       return { text: "Failed", className: "text-danger-fg" };
+    // a person stopped the workflow here: finished, nobody's move, so neutral ink (the summary says who and why)
+    case "rejected":
+      return { text: viewer === "client" ? "Declined" : "Rejected", className: "text-ink-2" };
+    case "cancelled":
+      return { text: "Cancelled", className: "text-ink-2" };
     case "skipped":
       return { text: "Skipped", className: "text-ink-3" };
     default:
@@ -66,6 +82,8 @@ function markStatus(step: WorkflowStep): StatusMarkStatus {
     case "failed":
       return "failed";
     case "skipped":
+    case "rejected":
+    case "cancelled":
       return "cancelled";
     default:
       return "pending";
@@ -84,6 +102,10 @@ function cellClass(step: WorkflowStep, isCurrent: boolean): string {
     case "blocked":
     case "failed":
       return "bg-danger";
+    // where a person stopped it: a strong neutral, never the blocked red
+    case "rejected":
+    case "cancelled":
+      return "bg-ink-2";
     default:
       return isCurrent ? "bg-ink-4" : "bg-line-2";
   }
@@ -97,15 +119,19 @@ function CompactStepper({ steps, viewer, className }: { steps: WorkflowStep[]; v
   return (
     <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1", className)}>
       <ol className="flex shrink-0 items-center gap-[3px]" aria-label="Workflow progress">
-        {steps.map((step, i) => (
-          <li key={step.key || i} title={`${i + 1}. ${step.label} · ${titleCase(step.status)}`} className="relative flex">
-            {/* the cell is its own element, so the words for screen readers never sit on a coloured fill */}
-            <span aria-hidden="true" className={cn("h-1.5 w-3.5 rounded-[2px]", cellClass(step, i === idx))} />
-            <span className="sr-only">
-              {step.label}: {titleCase(step.status)}
-            </span>
-          </li>
-        ))}
+        {steps.map((step, i) => {
+          // the same words the rail shows ("Waiting on you", "Declined"), else the status itself ("Done", "Pending")
+          const words = statusText(step, viewer)?.text ?? titleCase(step.status);
+          return (
+            <li key={step.key || i} title={`${i + 1}. ${step.label} · ${words}`} className="relative flex">
+              {/* the cell is its own element, so the words for screen readers never sit on a coloured fill */}
+              <span aria-hidden="true" className={cn("h-1.5 w-3.5 rounded-[2px]", cellClass(step, i === idx))} />
+              <span className="sr-only">
+                {step.label}: {words}
+              </span>
+            </li>
+          );
+        })}
       </ol>
       {current ? (
         <span className="min-w-0 truncate text-xs leading-5 text-ink-3">

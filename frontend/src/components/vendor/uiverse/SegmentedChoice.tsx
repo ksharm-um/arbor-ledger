@@ -70,7 +70,7 @@ export function SegmentedChoice<T extends string = string>({
           <label key={option.value} className="uv-seg-opt">
             <input
               type="radio"
-              className="uv-seg-input sr-only"
+              className="uv-seg-input"
               name={groupName}
               value={option.value}
               checked={option.value === value}

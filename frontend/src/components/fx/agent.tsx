@@ -17,6 +17,7 @@ import { BotAvatar } from "@/components/domain/actors";
 import { CallChip } from "@/components/vendor/reactbits/CallChip";
 import { LatticeLoader } from "@/components/vendor/reactbits/LatticeLoader";
 import { ThoughtLine } from "@/components/vendor/reactbits/ThoughtLine";
+import { demoNow } from "@/lib/format";
 import type { BotId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -149,6 +150,7 @@ export interface WorkingRowProps {
 }
 
 // One clock for every row on the page. It ticks four times a second and tells React only when the second changes.
+// It reads the demo clock, the same "now" the API stamps its records with.
 const clockListeners = new Set<() => void>();
 let clockTimer: ReturnType<typeof setInterval> | null = null;
 let clockSecond: number | null = null;
@@ -156,9 +158,9 @@ let clockSecond: number | null = null;
 function subscribeClock(listener: () => void): () => void {
   clockListeners.add(listener);
   if (clockTimer === null) {
-    clockSecond = Math.floor(Date.now() / 1000);
+    clockSecond = Math.floor(demoNow().getTime() / 1000);
     clockTimer = setInterval(() => {
-      const next = Math.floor(Date.now() / 1000);
+      const next = Math.floor(demoNow().getTime() / 1000);
       if (next === clockSecond) return;
       clockSecond = next;
       clockListeners.forEach((notify) => notify());

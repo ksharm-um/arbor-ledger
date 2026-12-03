@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { StatusMark, type StatusMarkStatus } from "@/components/vendor/reactbits/StatusMark";
 import { GUARDRAILS } from "@/lib/bots";
 import { changePct, cn, money, readableText } from "@/lib/format";
-import type { CloseCheck, CloseException, GuardrailClass, Reconciliation, VarianceRow } from "@/lib/types";
+import type { CloseCheck, CloseException, CloseStatus, GuardrailClass, Reconciliation, VarianceRow } from "@/lib/types";
 import { GuardrailBadge, StatusChip } from "./chips";
 import { isZero, signedMoney } from "./shared";
 
@@ -214,10 +214,13 @@ export function VarianceTable({ rows, className }: { rows: VarianceRow[]; classN
 }
 
 // ───────────────────────────── ExceptionsList ─────────────────────────────
-/** What the exception is, and whose move it is: B the firm reviews it, C the client explains it, D it is blocked. */
+/**
+ * What the exception is, and whose move it is: B the firm reviews it, C the client explains it. A possible duplicate
+ * charge is a warning the controller reviews and can sign past (the close checks rate it "Warning"), so it is B too.
+ */
 const EXCEPTION_KIND: Record<CloseException["kind"], { label: string; klass: GuardrailClass }> = {
   unmatched_txn: { label: "Unmatched transaction", klass: "B" },
-  duplicate: { label: "Possible duplicate", klass: "D" },
+  duplicate: { label: "Possible duplicate", klass: "B" },
   variance: { label: "Variance", klass: "B" },
   missing_doc: { label: "Missing document", klass: "C" },
   explanation: { label: "Client explanation", klass: "C" },
@@ -307,24 +310,33 @@ function Count({ value, label, tone }: { value: number; label: string; tone?: st
   );
 }
 
+/** Before the reconciliation exists: what happens next, in the words of where the close is. */
+function notReconciledText(status: CloseStatus | undefined): string {
+  if (status === "in_progress") return "The Accounting bot is matching the bank feed to the ledger now.";
+  if (status === "open") return "Not reconciled yet. The Accounting bot matches the bank feed to the ledger when the close starts.";
+  return "Not reconciled yet. The Accounting bot matches the bank feed to the ledger early in the close.";
+}
+
 /** Bank feed versus ledger for the period: the two balances, the difference between them, and how the transactions were handled. */
 export function ReconciliationCard({
   rec,
+  status,
   bare = false,
   className,
 }: {
   rec: Reconciliation | null;
+  /**
+   * optional: the close period's status (`close.status`). Before anything is reconciled the card then says what is
+   * happening: "matching ... now" while the close is in progress, "when the close starts" before it has.
+   */
+  status?: CloseStatus;
   /** optional: drop the card border / background when nesting inside another Card */
   bare?: boolean;
   className?: string;
 }) {
   const shell = bare ? "" : "ui-card ui-card-pad";
   if (!rec) {
-    return (
-      <div className={cn(shell, "text-[0.8125rem] leading-5 text-ink-3", className)}>
-        Not reconciled yet. The Accounting bot matches the bank feed to the ledger when the close starts.
-      </div>
-    );
+    return <div className={cn(shell, "text-[0.8125rem] leading-5 text-ink-3", className)}>{notReconciledText(status)}</div>;
   }
   const reconciled = isZero(rec.difference);
   const unmatched = rec.unmatched ?? 0;

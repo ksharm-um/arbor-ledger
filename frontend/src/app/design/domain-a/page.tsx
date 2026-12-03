@@ -595,7 +595,7 @@ export default function DomainAPage() {
     <div className="min-h-dvh">
       <ThemeScope theme="console" root className="border-b border-line bg-canvas px-4 py-5 sm:px-8">
         <p className="ui-label mb-1.5">
-          <Link href="/design" className="underline-offset-4 hover:text-ink hover:underline">
+          <Link href="/design" className="-my-1.5 inline-block py-1.5 underline-offset-4 hover:text-ink hover:underline">
             Arbor Ledger design system
           </Link>{" "}
           · domain components, part A
@@ -869,7 +869,7 @@ export default function DomainAPage() {
       </Bench>
 
       {/* ── money ── */}
-      <Bench title="Money and Delta" note="Money keeps the surrounding typeface with tabular digits; a table cell makes it mono. Delta is coloured only by whether it is good news.">
+      <Bench title="Money and Delta" note="Money keeps the surrounding typeface with tabular digits; a table cell makes it mono. Both are drawn in ink with their sign: colour says whose move it is, never good or bad news.">
         <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
           <div>
             <Label>Money</Label>
@@ -879,9 +879,7 @@ export default function DomainAPage() {
                   ["Plain", <Money key="a" value={8450} />],
                   ["Negative", <Money key="b" value={-1136.5} />],
                   ["compact", <Money key="c" value={74783.03} compact />],
-                  ["colored, in", <Money key="d" value={13213.51} colored />],
-                  ["colored, out", <Money key="e" value={-4024} colored />],
-                  ["colored, zero", <Money key="f" value={0} colored />],
+                  ["Zero", <Money key="f" value={0} />],
                   ["Missing", <Money key="g" value={null} />],
                 ] as [string, ReactNode][]
               ).map(([label, node]) => (

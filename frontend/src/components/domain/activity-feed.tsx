@@ -7,7 +7,7 @@ import { motion } from "motion/react";
 import { ToolCall } from "@/components/fx/agent";
 import { RefText } from "@/components/fx/layout";
 import { usePrefersReducedMotion } from "@/components/vendor/magicui/_shared";
-import { dateFull, dateLong, dateShort, readableText, timeAgo, timeOnly, toDate } from "@/lib/format";
+import { dateFull, dateLong, dateShort, demoNow, readableText, timeAgo, timeOnly, toDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ActivityEvent, EventKind, GuardrailClass } from "@/lib/types";
 import { ActorChip } from "./actors";
@@ -46,7 +46,7 @@ function fullTimestamp(ts: string): string {
 function relativeTime(ts: string, compact: boolean): string {
   const d = toDate(ts);
   if (!d) return timeAgo(ts);
-  const seconds = (Date.now() - d.getTime()) / 1000;
+  const seconds = (demoNow().getTime() - d.getTime()) / 1000;
   if (seconds < 0 && seconds > -90) return "just now"; // the server clock is a moment ahead of this one
   if (seconds < 0 || seconds >= 86_400 * 14) return compact ? dateShort(ts) : dateLong(ts);
   return timeAgo(ts);
@@ -192,11 +192,11 @@ export function ActivityFeed({
               {e.tool ? <ToolCall name={e.tool} className="max-w-full" /> : null}
               {e.workflow_id && onWorkflowClick ? (
                 <RefText onClick={() => onWorkflowClick(e.workflow_id as string)} title="Open workflow">
-                  {e.workflow_id}
+                  <span className="sr-only">Open workflow for {title}, </span>{e.workflow_id}
                 </RefText>
               ) : e.workflow_id && linkWorkflows ? (
                 <RefText href={workflowHref(linkWorkflows, e.workflow_id)} title="Open workflow">
-                  {e.workflow_id}
+                  <span className="sr-only">Open workflow for {title}, </span>{e.workflow_id}
                 </RefText>
               ) : null}
               {refs.slice(0, 4).map((ref) => (

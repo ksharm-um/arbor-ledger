@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import { ArrowUpRight, MessagesSquare, Send } from "lucide-react";
 import { Button, EmptyState, Markdown } from "@/components/ui";
 import { actorLabel } from "@/lib/bots";
-import { cn, dateFull, readableText, timeOnly, toDate } from "@/lib/format";
+import { cn, dateFull, demoNow, readableText, timeOnly, toDate } from "@/lib/format";
 import type { Message } from "@/lib/types";
 import { BotAvatar, resolveBot } from "./actors";
 
@@ -21,7 +21,7 @@ function dayKey(iso: string): string {
 function dayLabel(iso: string): string {
   const d = toDate(iso);
   if (!d) return "";
-  const today = new Date();
+  const today = demoNow();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   const same = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   if (same(d, today)) return "Today";
