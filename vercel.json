@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": { "root": "frontend", "framework": "nextjs" },
+    "ledger": {
+      "root": "backend",
+      "framework": "fastapi",
+      "entrypoint": "hosted:app",
+      "buildCommand": "mkdir -p bundled_bots && cp ../bots/0*.md bundled_bots/",
+      "functions": { "hosted.py": { "includeFiles": "bundled_bots/**" } }
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "ledger" } },
+    { "source": "/mcp", "destination": { "service": "ledger" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

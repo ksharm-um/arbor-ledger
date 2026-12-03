@@ -3,6 +3,12 @@
 This gets Arbor Ledger running on your machine, connects it to Grok, and walks you through the demo.
 Running it with no keys takes about five minutes. Connecting Grok Bot takes about fifteen more.
 
+### Vercel deployment
+
+Deploy from the repository root. `vercel.json` routes both portals and the FastAPI service through one domain. Link a private Vercel Blob store to the project so the backend receives `BLOB_READ_WRITE_TOKEN`.
+
+Each browser starts with its own set of sample books. The two portals in that browser share the same workbook. The hosted demo uses Simulation and saves its invoices and completed workflow steps to private storage. Run `vercel deploy --prod` from the linked checkout to publish an update.
+
 ## 1. What you need
 
 | Tool | Version | Install |

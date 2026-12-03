@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from . import accounting, bots, comms, decisions, engine, grok, guardrails, learning, runner, tools, views
@@ -600,8 +600,11 @@ def search(q: str = "", user: dict = Depends(employee_user)) -> list[dict]:
 
 # ───────────────────────── firm admin ─────────────────────────
 @router.get("/admin/integrations")
-def integrations(user: dict = Depends(employee_user)) -> dict:
-    return views.integration_status()
+def integrations(request: Request, user: dict = Depends(employee_user)) -> dict:
+    result = views.integration_status()
+    if getattr(request.state, "ledger_revision", None) is not None:
+        result.update(bot_token="", bot_token_preview="")
+    return result
 
 
 def _full_url(url: str, *schemes: str) -> bool:

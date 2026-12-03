@@ -20,6 +20,8 @@ SAMPLES_DIR = DATA_DIR / "samples"
 WORKBOOK_PATH = DATA_DIR / "arbor_ledger.xlsx"
 RUNTIME_SETTINGS_PATH = DATA_DIR / "runtime_settings.json"
 BOTS_DIR = REPO_DIR / "bots"
+if not BOTS_DIR.is_dir():
+    BOTS_DIR = BASE_DIR / "bundled_bots"
 
 ROUTINES = {
     "ap_invoice": "Bill to Pay (invoice -> human decision -> payment -> learning)",
@@ -89,6 +91,11 @@ class Settings:
         self._lock = threading.RLock()
         self._runtime: dict = {}
         self._listen_port: int | None = None  # the port uvicorn really listens on (see note_listen_port)
+        self.reload_runtime()
+
+    def reload_runtime(self) -> None:
+        """Load the settings and signing keys belonging to the current workbook."""
+        self._runtime = {}
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         if RUNTIME_SETTINGS_PATH.exists():
             try:

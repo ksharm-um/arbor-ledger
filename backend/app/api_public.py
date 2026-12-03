@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
+import json
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from . import comms, views
 from .auth import assert_client_scope, current_user, make_token
-from .events import bus
+from .events import TABLE_TOPICS, bus
 from .out import client_out, user_out
 from .store import store
 
@@ -75,6 +77,17 @@ def meeting_ics(meeting_id: str, user: dict = Depends(current_user)):
 @router.get("/api/events/stream")
 async def events_stream(request: Request, user: dict = Depends(current_user)):
     scope = {"client_id": user.get("client_id")} if user.get("role") == "client" else {}
+    revision = getattr(request.state, "ledger_revision", None)
+    if revision is not None:
+        # EventSource reconnects with Last-Event-ID. A fresh function instance can see
+        # a committed update even if another instance processed the original request.
+        cursor = hashlib.sha256(revision.strip('"').encode()).hexdigest()
+        body = "retry: 4500\n"
+        if request.headers.get("last-event-id") != cursor:
+            topics = sorted({topic for group in TABLE_TOPICS.values() for topic in group} | {"meetings"})
+            event = {"type": "data.changed", "topics": topics, "client_id": scope.get("client_id")}
+            body += f"id: {cursor}\ndata: {json.dumps(event)}\n"
+        return Response(body + "\n", media_type="text/event-stream", headers={"Cache-Control": "no-store"})
     return StreamingResponse(bus.stream(scope), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
                                       "Connection": "keep-alive"})

@@ -10,7 +10,6 @@ All of them require `Authorization: Bearer <ARBOR_BOT_TOKEN>`.
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 
@@ -63,7 +62,7 @@ async def routine_webhook(routine: str, payload: dict = Body(default={}), caller
     wf = store.get("workflows", workflow_id)
     if not wf or wf.get("type") != routine:
         raise HTTPException(status_code=404, detail="Unknown workflow for this routine")
-    asyncio.create_task(runner.run_workflow(workflow_id))
+    runner.start_workflow(workflow_id)
     return {"accepted": True, "run": workflow_id, "note": "200 means a run started, not that it finished"}
 
 

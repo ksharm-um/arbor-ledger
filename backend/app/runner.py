@@ -14,6 +14,8 @@ from __future__ import annotations
 import asyncio
 import secrets
 import time
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 
 import httpx
@@ -31,6 +33,32 @@ _locks: dict[str, asyncio.Lock] = {}
 _rerun: set[str] = set()
 MAX_TURNS = 40
 
+# A function invocation must finish its webhook work before its response can be committed.
+_invocation: ContextVar[tuple | None] = ContextVar("arbor_invocation", default=None)
+
+
+@asynccontextmanager
+async def finish_in_request(app):
+    pending = []
+    token = _invocation.set((pending, httpx.ASGITransport(app=app)))
+    try:
+        yield
+        while pending:
+            await pending.pop(0)
+    finally:
+        _invocation.reset(token)
+        for coro in pending:
+            coro.close()
+
+
+def _local_client(timeout: float) -> httpx.AsyncClient:
+    invocation = _invocation.get()
+    return httpx.AsyncClient(timeout=timeout, transport=invocation[1] if invocation else None)
+
+
+def start_workflow(workflow_id: str) -> None:
+    _spawn(run_workflow(workflow_id))
+
 
 def bind(loop: asyncio.AbstractEventLoop) -> None:
     global LOOP
@@ -38,6 +66,10 @@ def bind(loop: asyncio.AbstractEventLoop) -> None:
 
 
 def _spawn(coro) -> None:
+    invocation = _invocation.get()
+    if invocation is not None:
+        invocation[0].append(coro)
+        return
     try:
         running = asyncio.get_running_loop()
     except RuntimeError:
@@ -137,7 +169,7 @@ async def _post_local(wf: dict, routine: str, payload: dict) -> None:
     url = f"{settings.local_base_url()}/api/routines/{routine}/webhook"
     started = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=6) as client:
+        async with _local_client(timeout=6) as client:
             res = await client.post(url, json=payload, headers={"Authorization": f"Bearer {settings.local_routine_key}"})
         ok = res.status_code == 200
         _log_webhook(direction="outbound", event=payload["event"], target=f"In-app routine runner (/api/routines/{routine}/webhook)",
@@ -316,7 +348,7 @@ async def test_webhook(routine: str) -> dict:
         headers, driver = {"Authorization": f"Bearer {settings.local_routine_key}"}, "local"
         label = "In-app routine runner (no Grok Bot routine URL saved yet)"
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with (_local_client(20) if not conf["url"] else httpx.AsyncClient(timeout=20)) as client:
             res = await client.post(target, json=payload, headers=headers)
         ok = res.status_code == 200
         detail = (f"{label}: 200 - a run was accepted." if ok else f"{label}: HTTP {res.status_code} - no run started. {res.text[:160]}")
