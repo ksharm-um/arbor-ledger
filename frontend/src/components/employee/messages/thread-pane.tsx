@@ -87,11 +87,11 @@ export function ThreadPane({
             size="sm"
             variant="secondary"
             icon={<PenLine />}
-            title="Draft a reply with Grok"
+            title="Draft a reply with Grok Bot"
             className={ACTION}
             onClick={() => assistant.open(`Draft a reply to ${client.owner_name} at ${client.name} about `)}
           >
-            <span className={ACTION_LABEL}>Draft with Grok</span>
+            <span className={ACTION_LABEL}>Draft with Grok Bot</span>
           </Button>
           <LinkButton href={clientHref} size="sm" variant="secondary" iconRight={<ArrowUpRight />} title="Open client" className={ACTION}>
             <span className={ACTION_LABEL}>Open client</span>

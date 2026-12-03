@@ -1,5 +1,6 @@
 "use client";
 
+import { actorLabel } from "@/lib/bots";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { Download, FilterX, ScrollText, Search } from "lucide-react";
@@ -238,7 +239,7 @@ export function AuditLogTab() {
       ["Time", "Actor", "Actor type", "Kind", "Title", "Detail", "Tool", "Guardrail class", "Client", "Client ID", "Workflow", "Handed to", "Evidence", "Client visible", "Event ID"],
       ...rows.map((e) => [
         e.ts,
-        e.actor_label || e.actor,
+        e.actor_type === "bot" ? actorLabel(e.actor_label || e.actor) : e.actor_label || e.actor,
         e.actor_type,
         e.kind,
         e.title,

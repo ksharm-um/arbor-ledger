@@ -29,7 +29,7 @@ export function UploadArea({
         reading={reading}
         title="Drop an invoice, receipt or statement here"
         hint="PDF, PNG, JPG, TXT or CSV · up to 20 MB · one file at a time"
-        busyLabel="Sending to Document Intelligence"
+        busyLabel="Sending to Document Intelligence Bot"
       />
       <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-ink-3">
         <Lock className="mt-[0.1875rem] size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />

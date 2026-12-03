@@ -53,7 +53,7 @@ export function BankFeedTab({ txns, accounts }: { txns: BankTxn[]; accounts: Acc
   return (
     <Section
       title="Bank feed"
-      description={`${feedAccounts.length > 0 ? `${feedAccounts.join(", ")} · ` : ""}simulated feed, matched to the ledger by the Accounting bot.`}
+      description={`${feedAccounts.length > 0 ? `${feedAccounts.join(", ")} · ` : ""}simulated feed, matched to the ledger by the Accounting Bot.`}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
         <div className="relative w-full min-w-0 @xl:w-64">

@@ -65,7 +65,7 @@ function narrative(doc: Doc, view: DocView, workflow: Workflow | null, controlle
       return {
         tone: "ai",
         title: "The bots are picking this up",
-        body: "Document Intelligence is reading it now. This panel updates on its own - there is nothing you need to do.",
+        body: "Document Intelligence Bot is reading it now. This panel updates on its own - there is nothing you need to do.",
         live: true,
       };
     }
@@ -500,7 +500,7 @@ export function DocumentDrawer({
               prefill={`What is happening with ${doc.filename}, and do you need anything from me?`}
               className="basis-full sm:mr-auto sm:basis-auto"
             >
-              Ask Grok about this
+              Ask Grok Bot about this
             </AskGrokButton>
           ) : null}
           {doc ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import { Cog, UserRound } from "lucide-react";
-import { BOTS, actorLabel, isBotId, type BotMeta } from "@/lib/bots";
+import { actorLabel, botMentions, resolveBot } from "@/lib/bots";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -79,25 +79,7 @@ const MARK_FILL: Partial<Record<BotState, string>> = {
  */
 export const ACTOR_COLORS = { employee: "var(--warn)", client: "var(--info)", system: "var(--ink-3)", person: "var(--ink-2)" } as const;
 
-/**
- * Resolves a bot from a bot id ("accounting") or a display name
- * ("Accounting", "Accounting bot", "Learning & Optimization bot"). Returns null for people.
- */
-export function resolveBot(value: string | null | undefined): BotMeta | null {
-  if (!value) return null;
-  if (isBotId(value)) return BOTS[value];
-  const norm = value
-    .toLowerCase()
-    .replace(/\bbot\b/g, "")
-    .replace(/[^a-z& ]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!norm) return null;
-  for (const bot of Object.values(BOTS)) {
-    if (bot.name.toLowerCase() === norm || bot.id.replace(/_/g, " ") === norm) return bot;
-  }
-  return null;
-}
+export { resolveBot } from "@/lib/bots";
 
 function isSystemName(actor: string | null | undefined): boolean {
   return !actor || actor === "system" || actor === "System" || actor === "Arbor Ledger";
@@ -178,13 +160,13 @@ export function BotAvatar({
           state === "paused" && "text-ink-4",
           className,
         )}
-        title={`${meta.name} bot · ${meta.role}${stateText ? ` · ${stateText}` : ""}`}
+        title={`${meta.name} · ${meta.role}${stateText ? ` · ${stateText}` : ""}`}
         data-state={state}
       >
         <span aria-hidden="true">{meta.number}</span>
         {/* full ink: a paused tile is drawn dim, its words are not */}
         <span className="sr-only text-ink">
-          {meta.name} bot{stateText ? `, ${stateText.toLowerCase()}` : ""}
+          {meta.name}{stateText ? `, ${stateText.toLowerCase()}` : ""}
         </span>
         {state === "working" ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent" /> : null}
         <StateMark state={state} size={size} />
@@ -299,7 +281,9 @@ export function ActorChip({
   className?: string;
 }) {
   const meta = resolveBot(actor);
-  const text = label || (meta ? `${meta.name} bot` : actorLabel(actor));
+  const person = actorType === "employee" || actorType === "client";
+  let text = label || actorLabel(actor);
+  if (label && !person) text = resolveBot(label)?.name ?? botMentions(label);
   return (
     <span className={cn(CHIP_BASE, CHIP[size] ?? CHIP.xs, className)}>
       <span aria-hidden="true" className="inline-flex shrink-0">

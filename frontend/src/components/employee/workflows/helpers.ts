@@ -167,19 +167,19 @@ export function nextStep(approval: Approval, decision: Decision, subject?: strin
       if (decision === "approve") {
         return {
           title: "Entry approved as proposed",
-          description: "The workflow resumes: Cash Operations prepares the payment and asks the client to authorize it.",
+          description: "The workflow resumes: Cash Operations Bot prepares the payment and asks the client to authorize it.",
         };
       }
       if (decision === "correct") {
         return {
           title: "Correction recorded",
-          description: `${subject ? `Re-coded to ${subject}. ` : ""}The workflow resumes and the Learning bot will propose a rule from your correction.`,
+          description: `${subject ? `Re-coded to ${subject}. ` : ""}The workflow resumes and the Learning Bot will propose a rule from your correction.`,
         };
       }
       if (decision === "return") {
         return {
           title: "Returned to the bot",
-          description: "The Accounting bot reconsiders with your note and sends a new proposal for review.",
+          description: "The Accounting Bot reconsiders with your note and sends a new proposal for review.",
         };
       }
       return {
@@ -203,12 +203,12 @@ export function nextStep(approval: Approval, decision: Decision, subject?: strin
       if (decision === "approve") {
         return {
           title: `${subject ?? "Period"} signed off`,
-          description: "Adjusting entries post, the period locks and Client Relations publishes the package to the client.",
+          description: "Adjusting entries post, the period locks and Client Relations Bot publishes the package to the client.",
         };
       }
       return {
         title: "Returned to the bots",
-        description: "The Controller bot reworks the close with your note and requests sign-off again.",
+        description: "The Controller Bot reworks the close with your note and requests sign-off again.",
       };
     case "learning_rule":
       if (decision === "approve") {

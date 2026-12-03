@@ -13,7 +13,7 @@ export const DRIVERS: Record<DriverKey, { name: string; short: string; descripti
   api: {
     name: "Grok API",
     short: "Grok API",
-    description: "The same seven roles run as Grok agents with function calling, orchestrated by the app.",
+    description: "The same seven roles run as agents using the Grok API with function calling, orchestrated by the app.",
   },
   sim: {
     name: "Simulation",

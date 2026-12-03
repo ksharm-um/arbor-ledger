@@ -168,7 +168,7 @@ export function EvidenceCard({
                   <p className="text-sm font-medium leading-5 text-ink">{reading ? "Reading the document" : "Nothing extracted"}</p>
                   <p className="mt-0.5 text-[0.8125rem] leading-5 text-ink-3">
                     {reading
-                      ? "The Document Intelligence bot is extracting the fields. They appear here with confidence scores and source snippets."
+                      ? "The Document Intelligence Bot is extracting the fields. They appear here with confidence scores and source snippets."
                       : "No structured fields were extracted from this document."}
                   </p>
                 </div>

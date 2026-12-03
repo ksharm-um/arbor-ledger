@@ -5,6 +5,7 @@
  * Each portal keeps its own session (localStorage), so the client portal and the employee portal
  * can be open side by side in the same browser.
  */
+import { BOTS, botMentions } from "./bots";
 import type {
   Account,
   ActivityEvent,
@@ -297,6 +298,15 @@ export const clientApi = {
 // ───────────────────────────── employee portal ─────────────────────────────
 const e = <T>(method: Method, path: string, body?: unknown) => call<T>("employee", method, `/api/employee${path}`, body);
 
+function displayBot(bot: Bot): Bot {
+  return {
+    ...bot,
+    name: BOTS[bot.id]?.name ?? bot.name,
+    tagline: botMentions(bot.tagline),
+    description: botMentions(bot.description),
+  };
+}
+
 export const employeeApi = {
   // Command center
   commandCenter: () => e<CommandCenter>("GET", "/command-center"),
@@ -336,10 +346,16 @@ export const employeeApi = {
   closePeriods: (clientId?: string) => e<ClosePeriod[]>("GET", `/close${qs({ client_id: clientId })}`),
 
   // AI workforce
-  workforce: () => e<WorkforceView>("GET", "/bots"),
-  bot: (id: string) => e<BotDetail>("GET", `/bots/${id}`),
-  pauseBot: (id: string) => e<Bot>("POST", `/bots/${id}/pause`),
-  resumeBot: (id: string) => e<Bot>("POST", `/bots/${id}/resume`),
+  workforce: async () => {
+    const view = await e<WorkforceView>("GET", "/bots");
+    return { ...view, bots: view.bots.map(displayBot) };
+  },
+  bot: async (id: string) => {
+    const detail = await e<BotDetail>("GET", `/bots/${id}`);
+    return { ...detail, bot: displayBot(detail.bot) };
+  },
+  pauseBot: (id: string) => e<Bot>("POST", `/bots/${id}/pause`).then(displayBot),
+  resumeBot: (id: string) => e<Bot>("POST", `/bots/${id}/resume`).then(displayBot),
   /** Emergency pause: no bot may start new work until resumed. */
   pauseAll: () => e<{ system_paused: boolean }>("POST", "/system/pause"),
   resumeAll: () => e<{ system_paused: boolean }>("POST", "/system/resume"),

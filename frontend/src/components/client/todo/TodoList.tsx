@@ -1,5 +1,6 @@
 "use client";
 
+import { actorLabel } from "@/lib/bots";
 import { MotionConfig, motion, type Transition } from "motion/react";
 import { Money, StatusText } from "@/components/domain";
 import { cn, dateAbsolute, dateTime } from "@/lib/format";
@@ -16,7 +17,7 @@ function PendingMeta({ item, today }: { item: TodoItem; today: string }) {
   const info = dueInfo(bill ? bill.days_until_due : daysUntil(due, today));
   return (
     <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs leading-[1.125rem] text-ink-3">
-      <span className="min-w-0 truncate">From {approval.requested_by_label}</span>
+      <span className="min-w-0 truncate">From {actorLabel(approval.requested_by_label || approval.requested_by)}</span>
       {due ? (
         <>
           <span aria-hidden="true">·</span>

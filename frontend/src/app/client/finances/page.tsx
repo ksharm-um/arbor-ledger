@@ -103,7 +103,7 @@ export default function ClientFinancesPage() {
                 </Select>
               </label>
             ) : null}
-            <AskGrokButton prefill={grokPrompt(tab, label)}>Ask Grok</AskGrokButton>
+            <AskGrokButton prefill={grokPrompt(tab, label)}>Ask Grok Bot</AskGrokButton>
           </>
         }
       />

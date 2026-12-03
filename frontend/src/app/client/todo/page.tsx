@@ -101,7 +101,7 @@ export default function TodoPage() {
       actions={
         <>
           <IconButton label="Refresh" variant="outline" icon={<RefreshCw />} loading={refreshing} onClick={() => void refresh()} />
-          <AskGrokButton prefill="What needs my attention today, and why?">Ask Grok</AskGrokButton>
+          <AskGrokButton prefill="What needs my attention today, and why?">Ask Grok Bot</AskGrokButton>
         </>
       }
     />

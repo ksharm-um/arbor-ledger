@@ -46,14 +46,14 @@ function DocDetail({ doc }: { doc: Doc }) {
         </section>
       ) : null}
 
-      <section aria-label="Extraction by Document Intelligence">
-        <h3 className="mb-3 text-sm font-semibold tracking-tight text-ink">Extraction by Document Intelligence</h3>
+      <section aria-label="Extraction by Document Intelligence Bot">
+        <h3 className="mb-3 text-sm font-semibold tracking-tight text-ink">Extraction by Document Intelligence Bot</h3>
         {doc.extracted ? (
           <ExtractionFields extraction={doc.extracted} />
         ) : (
           <Callout tone="info" title="Nothing extracted yet">
             {doc.status === "received" || doc.status === "extracting"
-              ? "Document Intelligence is still reading this file. The fields appear here as soon as it submits them."
+              ? "Document Intelligence Bot is still reading this file. The fields appear here as soon as it submits them."
               : "No structured fields were extracted from this document."}
           </Callout>
         )}

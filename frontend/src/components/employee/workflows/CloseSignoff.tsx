@@ -161,7 +161,7 @@ export function CloseSignoff({ approval, context, detail, decision }: ControlPro
         open={dialog === "return"}
         onClose={() => setDialog(null)}
         title="Return this close to the bots?"
-        description="Nothing posts. The Controller bot reworks the close with your note and requests sign-off again."
+        description="Nothing posts. The Controller Bot reworks the close with your note and requests sign-off again."
         confirmLabel="Return to bots"
         noteLabel="What needs to change before you can sign?"
         noteRequired

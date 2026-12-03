@@ -19,7 +19,7 @@ export function useGrokAnswers(): boolean {
 
 /** The note beside "Ask a follow-up": who answers, from what. */
 export function useFollowUpNote(): string {
-  return useGrokAnswers() ? "Grok answers from your own books." : "Answers come from your own books (Simulation, no API key).";
+  return useGrokAnswers() ? "Grok Bot answers from your own books." : "Answers come from your own books (Simulation, no API key).";
 }
 
 /** The first amount or percentage in a sentence: "$81,600.00", "-$1,204.50", "57.0%". */

@@ -108,7 +108,7 @@ export function MessageClientModal({
           />
         </Field>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line pt-3">
-          <p className="text-xs leading-5 text-ink-3">Not sure how to put it? Grok can write a first draft for you to edit.</p>
+          <p className="text-xs leading-5 text-ink-3">Not sure how to put it? Grok Bot can write a first draft for you to edit.</p>
           <Button
             size="sm"
             variant="secondary"
@@ -118,7 +118,7 @@ export function MessageClientModal({
               assistant.open(`Draft a short, friendly update for ${client.owner_name} at ${client.name} about `);
             }}
           >
-            Ask Grok to draft it
+            Ask Grok Bot to draft it
           </Button>
         </div>
       </div>

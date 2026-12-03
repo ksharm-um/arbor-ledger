@@ -22,13 +22,13 @@ const STEPS: Step[] = [
   },
   {
     title: "Extraction",
-    who: "Document Intelligence bot",
+    who: "Document Intelligence Bot",
     body: "A bot reads the vendor, dates, amounts and bank details, and keeps a link from every field back to the exact words on the page.",
     statuses: ["extracting", "extracted"],
   },
   {
     title: "Processing",
-    who: "Accounting, Controller and Cash Operations bots",
+    who: "Accounting Bot, Controller Bot and Cash Operations Bot",
     body: "It is booked to the right category and double-checked. Your accountant reviews anything unusual, and a payment only goes out after you authorize it.",
     // with your accountant, then your OK on the payment, then booked or paid
     statuses: ["needs_review", "awaiting_authorization", "processed", "paid"],

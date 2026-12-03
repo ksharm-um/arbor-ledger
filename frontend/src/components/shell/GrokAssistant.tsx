@@ -40,10 +40,10 @@ const PERSONA: Record<
 > = {
   client: {
     bot: "client_relations",
-    name: "Client Relations",
-    subtitle: "Client Relations · answers from your books",
+    name: "Client Relations Bot",
+    subtitle: "Client Relations Bot · answers from your books",
     heading: "Ask anything about your business",
-    blurb: "Grok reads your live books, bills and to-dos and answers in plain English.",
+    blurb: "Grok Bot reads your live books, bills and to-dos and answers in plain English.",
     blurbOffline: "Answers come from your live books, bills and to-dos, in plain English.",
     placeholder: "Ask about cash, bills, margin, to-dos…",
     starters: [
@@ -55,10 +55,10 @@ const PERSONA: Record<
   },
   employee: {
     bot: "chief_of_staff",
-    name: "Chief of Staff",
-    subtitle: "Chief of Staff · your firm at a glance",
+    name: "Chief of Staff Bot",
+    subtitle: "Chief of Staff Bot · your firm at a glance",
     heading: "What do you want to know?",
-    blurb: "Grok reads every client's books, the workflow queue and the bot activity log.",
+    blurb: "Grok Bot reads every client's books, the workflow queue and the bot activity log.",
     blurbOffline: "Answers come from every client's books, the workflow queue and the bot activity log.",
     placeholder: "Ask about clients, workflows, decisions, bots…",
     starters: [
@@ -186,7 +186,7 @@ export function GrokAssistant({
         setMessages((prev) => [...prev, { id, role: "assistant", content: reply.reply ?? "", reply }]);
       } catch (err) {
         if (mine !== generation.current) return;
-        setError(err instanceof Error && err.message ? err.message : "Grok could not answer just now.");
+        setError(err instanceof Error && err.message ? err.message : "Grok Bot could not answer just now.");
       } finally {
         if (mine === generation.current) setPending(false);
       }
@@ -236,10 +236,10 @@ export function GrokAssistant({
   const footnote =
     portal === "client"
       ? live
-        ? `Grok answers from your books. For tax or legal questions it connects you with ${controller}.`
+        ? `Grok Bot answers from your books. For tax or legal questions it connects you with ${controller}.`
         : `Answers come from your books. For tax or legal questions, ask ${controller}.`
       : live
-        ? "Grok reads across every client. It can draft; it never approves or sends for you."
+        ? "Grok Bot reads across every client. It can draft; it never approves or sends for you."
         : "Answers come from every client's books. The assistant can draft, but it never approves or sends for you.";
   const answerMode = (reply: ChatReply) => (reply.mode === "grok_api" ? MODE_LIVE : live ? MODE_FALLBACK : MODE_NO_KEY);
 
@@ -251,7 +251,7 @@ export function GrokAssistant({
         ref={panelRef}
         role={overlay ? "dialog" : "complementary"}
         aria-modal={overlay ? true : undefined}
-        aria-label="Grok assistant"
+        aria-label="Grok Bot assistant"
         data-grok-panel=""
         onKeyDown={(event) => {
           if (event.key === "Escape") {
@@ -270,7 +270,7 @@ export function GrokAssistant({
         <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line pl-4 pr-2">
           <BotAvatar bot={persona.bot} size="sm" />
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <p className="shrink-0 text-[0.8125rem] font-semibold tracking-tight text-ink">Ask Grok</p>
+            <p className="shrink-0 text-[0.8125rem] font-semibold tracking-tight text-ink">Ask Grok Bot</p>
             <p className="truncate text-xs text-ink-3" title={persona.subtitle}>
               {persona.name}
             </p>
@@ -287,7 +287,7 @@ export function GrokAssistant({
             </span>
             New chat
           </button>
-          <IconButton label="Close Grok" size="sm" icon={<X />} onClick={close} />
+          <IconButton label="Close Grok Bot" size="sm" icon={<X />} onClick={close} />
         </div>
 
         {/* conversation */}
@@ -377,7 +377,7 @@ export function GrokAssistant({
               {pending && (
                 <li className="flex items-center gap-2.5">
                   <BotAvatar bot={persona.bot} size="sm" />
-                  <span role="status" aria-label="Grok is thinking" className="inline-flex text-ink-2">
+                  <span role="status" aria-label="Grok Bot is thinking" className="inline-flex text-ink-2">
                     <p role="status" className="text-sm text-ink-3">Preparing your answer…</p>
                   </span>
                 </li>
@@ -385,7 +385,7 @@ export function GrokAssistant({
               {error && !pending && (
                 <li>
                   <div role="alert" className="ui-callout ui-tone-rose px-3.5 py-3">
-                    <p className="text-[0.8125rem] font-medium leading-5 text-ink">Grok could not answer that</p>
+                    <p className="text-[0.8125rem] font-medium leading-5 text-ink">Grok Bot could not answer that</p>
                     <p className="mt-0.5 break-words text-xs leading-[1.125rem] text-ink-2">{error}</p>
                     <Button size="sm" variant="secondary" icon={<RotateCcw />} onClick={retry} className="mt-2.5">
                       Try again
@@ -411,7 +411,7 @@ export function GrokAssistant({
           }}
         >
           <label htmlFor={`grok-input-${portal}`} className="sr-only">
-            Message Grok
+            Message Grok Bot
           </label>
           <PromptInput value={input} onValueChange={setInput} maxHeight={COMPOSER_MAX_HEIGHT} className="p-1.5 shadow-none">
             <PromptInputTextarea

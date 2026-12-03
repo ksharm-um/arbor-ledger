@@ -106,8 +106,8 @@ export function JournalEntriesCard({
                   : "Nothing needed booking."
                 : "It ended before anything reached the ledger."
               : isClose
-                ? "The Accounting bot proposes adjusting entries after the bank feed is reconciled and the client has answered. Nothing posts until you sign off."
-                : "The Accounting bot proposes a balanced entry once the evidence is extracted. Nothing posts without validation."}
+                ? "The Accounting Bot proposes adjusting entries after the bank feed is reconciled and the client has answered. Nothing posts until you sign off."
+                : "The Accounting Bot proposes a balanced entry once the evidence is extracted. Nothing posts without validation."}
           </EmptyLine>
         )
       ) : (
@@ -150,12 +150,12 @@ function reconciliationPending(workflow: Workflow | undefined): string | null {
     return "Not reconciled. The close stopped before the bank feed was matched to the ledger.";
   }
   if (stage === "kickoff" || status === "queued") {
-    return "Not reconciled yet. The Accounting bot matches the bank feed to the ledger once the Chief of Staff bot has planned the close.";
+    return "Not reconciled yet. The Accounting Bot matches the bank feed to the ledger once the Chief of Staff Bot has planned the close.";
   }
   if (stage === "reconcile") {
     return status === "running"
-      ? "Reconciling now. The Accounting bot is matching the bank feed to the ledger."
-      : "Not reconciled yet. The Accounting bot matches the bank feed to the ledger when the close continues.";
+      ? "Reconciling now. The Accounting Bot is matching the bank feed to the ledger."
+      : "Not reconciled yet. The Accounting Bot matches the bank feed to the ledger when the close continues.";
   }
   return null;
 }

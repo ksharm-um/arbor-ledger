@@ -1,5 +1,6 @@
 "use client";
 
+import { actorLabel } from "@/lib/bots";
 import { useId, type ReactNode } from "react";
 import {
   BookOpen,
@@ -310,7 +311,7 @@ export function WhoChecked({
       ) : null}
       {recommendation ? (
         rows.length > 0 ? (
-          <Quote title={`Recommendation from ${approval.requested_by_label || "the firm"}`} className="mt-3">
+          <Quote title={`Recommendation from ${actorLabel(approval.requested_by_label || approval.requested_by || "the firm")}`} className="mt-3">
             <Unbroken text={recommendation} />
           </Quote>
         ) : (

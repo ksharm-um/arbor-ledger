@@ -5,7 +5,7 @@ import { ChevronRight, ArrowRight } from "lucide-react";
 import { LinkButton } from "@/components/ui";
 import { BotChip, Marker, GuardrailBadge, Money, StatusText } from "@/components/domain";
 import { splitReasons } from "@/components/employee/workflows/helpers";
-import { isBotId } from "@/lib/bots";
+import { isBotId, actorLabel } from "@/lib/bots";
 import { dateTime, readableText, timeAgo, titleCase } from "@/lib/format";
 import type { Approval } from "@/lib/types";
 import { approvalHref, clientHref } from "./helpers";
@@ -33,7 +33,7 @@ function RequestedBy({ approval }: { approval: Approval }) {
       {isBotId(approval.requested_by) ? (
         <BotChip bot={approval.requested_by} className="min-w-0 font-normal text-ink-2" />
       ) : (
-        <span className="truncate text-ink-2">{approval.requested_by_label || approval.requested_by}</span>
+        <span className="truncate text-ink-2">{actorLabel(approval.requested_by_label || approval.requested_by)}</span>
       )}
     </span>
   );

@@ -395,7 +395,7 @@ function ClosePanel({
             See the full profit &amp; loss
           </Button>
           <AskGrokButton size="sm" prefill={`Walk me through how ${label} went for my business.`}>
-            Ask Grok about {label}
+            Ask Grok Bot about {label}
           </AskGrokButton>
         </div>
       </div>

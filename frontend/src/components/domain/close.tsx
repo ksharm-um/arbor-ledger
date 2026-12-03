@@ -312,9 +312,9 @@ function Count({ value, label, tone }: { value: number; label: string; tone?: st
 
 /** Before the reconciliation exists: what happens next, in the words of where the close is. */
 function notReconciledText(status: CloseStatus | undefined): string {
-  if (status === "in_progress") return "The Accounting bot is matching the bank feed to the ledger now.";
-  if (status === "open") return "Not reconciled yet. The Accounting bot matches the bank feed to the ledger when the close starts.";
-  return "Not reconciled yet. The Accounting bot matches the bank feed to the ledger early in the close.";
+  if (status === "in_progress") return "The Accounting Bot is matching the bank feed to the ledger now.";
+  if (status === "open") return "Not reconciled yet. The Accounting Bot matches the bank feed to the ledger when the close starts.";
+  return "Not reconciled yet. The Accounting Bot matches the bank feed to the ledger early in the close.";
 }
 
 /** Bank feed versus ledger for the period: the two balances, the difference between them, and how the transactions were handled. */

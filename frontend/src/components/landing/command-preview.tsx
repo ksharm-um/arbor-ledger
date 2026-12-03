@@ -179,7 +179,7 @@ function Briefing() {
       <p className="flex items-center gap-2 text-[12px] text-ink-3">
         Morning briefing
         <BotAvatar bot="chief_of_staff" size="xs" />
-        Chief of Staff
+        Chief of Staff Bot
       </p>
       <p className="mt-1.5 text-[15px] font-medium text-ink">Two decisions need you, and one payment is blocked.</p>
       <ul className="mt-2.5 space-y-1.5 text-[12.5px] text-ink-2">
@@ -252,7 +252,7 @@ const LANES: { title: string; marker: "amber" | "teal" | "blue"; cards: CardSpec
         step: 1,
         tone: "accent",
         who: "bot",
-        label: "Document Intelligence",
+        label: "Document Intelligence Bot",
         bot: "document_intelligence",
       },
     ],
@@ -323,9 +323,9 @@ function Lane({ lane, limit }: { lane: (typeof LANES)[number]; limit?: number })
 
 /** One story, newest first: the Packline invoice from upload to the class D pause. The window crops below the fourth. */
 const FEED: { time: string; actor: string; bot?: BotId; title: string; tool?: string; node: "plain" | "danger" }[] = [
-  { time: "now", actor: "Controller bot", bot: "controller", title: "Paused the Packline Supply Co. payment: bank details changed", node: "danger" },
-  { time: "1m", actor: "Accounting bot", bot: "accounting", title: "Proposed JE-00512, Dr 5020 Packaging $1,136.50", tool: "propose_journal_entry", node: "plain" },
-  { time: "1m", actor: "Document Intelligence bot", bot: "document_intelligence", title: "Extracted invoice PL-88417 from Packline Supply Co.", tool: "submit_extraction", node: "plain" },
+  { time: "now", actor: "Controller Bot", bot: "controller", title: "Paused the Packline Supply Co. payment: bank details changed", node: "danger" },
+  { time: "1m", actor: "Accounting Bot", bot: "accounting", title: "Proposed JE-00512, Dr 5020 Packaging $1,136.50", tool: "propose_journal_entry", node: "plain" },
+  { time: "1m", actor: "Document Intelligence Bot", bot: "document_intelligence", title: "Extracted invoice PL-88417 from Packline Supply Co.", tool: "submit_extraction", node: "plain" },
   { time: "4m", actor: "Maya Okafor", title: "Uploaded packline-bank-change.pdf", node: "plain" },
 ];
 
@@ -378,7 +378,7 @@ function WideConsole() {
           </span>
           <span className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-line-2 px-3 text-[13px] font-medium text-ink">
             <Marker tone="teal" />
-            Ask Grok
+            Ask Grok Bot
           </span>
         </div>
 
@@ -416,7 +416,7 @@ function CompactConsole() {
         </span>
         <span className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-line-2 px-3 text-[13px] font-medium text-ink">
           <Marker tone="teal" />
-          Ask Grok
+          Ask Grok Bot
         </span>
       </div>
       <div className="min-h-0 flex-1 space-y-4 px-5 pt-5">

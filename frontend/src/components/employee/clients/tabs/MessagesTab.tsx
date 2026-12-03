@@ -21,7 +21,7 @@ export function MessagesTab({
   return (
     <Section
       title={`Conversation with ${ownerName}`}
-      description="Shared thread: the client sees it on their Connect page, and the Client Relations bot posts updates here."
+      description="Shared thread: the client sees it on their Connect page, and the Client Relations Bot posts updates here."
     >
       <Card className="px-3 py-3 sm:px-4">
         <MessageThread

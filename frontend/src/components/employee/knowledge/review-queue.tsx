@@ -1,5 +1,6 @@
 "use client";
 
+import { actorLabel } from "@/lib/bots";
 import { ArrowUpRight, Inbox } from "lucide-react";
 import { Button, LinkButton } from "@/components/ui";
 import { ActorChip, GuardrailBadge, RuleSummary, StatusChip, TestResults } from "@/components/domain";
@@ -99,7 +100,7 @@ function ProposedRulePanel({
             <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-5 text-ink-3">
               <FeedbackKind kind={source.kind} />
               <span aria-hidden="true">·</span>
-              <span>{source.by}</span>
+              <span>{actorLabel(source.by)}</span>
               <span aria-hidden="true">·</span>
               <When at={source.at} />
             </p>
@@ -159,7 +160,7 @@ function CapturedRow({
           <span>{feedback.client_name}</span>
           <span aria-hidden="true">·</span>
           <span>
-            {feedback.by} · <When at={feedback.at} />
+            {actorLabel(feedback.by)} · <When at={feedback.at} />
           </span>
         </p>
         <p className="mt-1 text-sm leading-6 text-ink">{readableText(feedback.summary)}</p>
@@ -217,7 +218,7 @@ export function ReviewQueue({
     void action.run(() => employeeApi.proposeFromFeedback(feedback.id), {
       key: `propose:${feedback.id}`,
       error: "No rule was proposed",
-      success: "The Learning bot proposed a rule",
+      success: "The Learning Bot proposed a rule",
       onSuccess: (rule) => onRuleChanged(rule),
     });
   };
@@ -292,7 +293,7 @@ export function ReviewQueue({
         </>
       ) : (
         <EmptyLine icon={<Inbox />}>
-          Nothing is waiting for your review. Human corrections, client explanations and the rules the Learning bot proposes from
+          Nothing is waiting for your review. Human corrections, client explanations and the rules the Learning Bot proposes from
           them all land here.
         </EmptyLine>
       )}
@@ -318,7 +319,7 @@ export function ReviewQueue({
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs leading-5 text-ink-3">
                     <FeedbackKind kind={feedback.kind} className="font-normal text-ink-3" />
                     <span aria-hidden="true">·</span>
-                    <span>{feedback.by}</span>
+                    <span>{actorLabel(feedback.by)}</span>
                     <span aria-hidden="true">·</span>
                     <When at={feedback.at} />
                   </p>

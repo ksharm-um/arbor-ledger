@@ -9,7 +9,7 @@ const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", dis
 export const metadata: Metadata = {
   title: "Arbor Ledger - AI-native accounting firm",
   description:
-    "Arbor Ledger is an AI-native accounting firm for small businesses: seven Grok bots do the bookkeeping, bill pay, receivables and month-end close, and people sign off at every judgment point.",
+    "Arbor Ledger is an AI-native accounting firm for small businesses: Grok Bot handles the bookkeeping, bill pay, receivables and month-end close, and people sign off at every judgment point.",
 };
 
 export const viewport: Viewport = {

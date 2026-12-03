@@ -251,7 +251,7 @@ export function LedgerDrawer({
                   before={close}
                   prefill={`Explain the activity in ${target.name} (account ${target.code}) for ${periodLabel}.`}
                 >
-                  Ask Grok about this
+                  Ask Grok Bot about this
                 </AskGrokButton>
                 <Button
                   size="sm"

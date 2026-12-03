@@ -120,7 +120,7 @@ export function useRuleActions(rule: Rule, onChanged: (rule: Rule) => void): Rul
         onClose={() => setDialog(null)}
         tone="danger"
         title={`Reject ${rule.id}?`}
-        description="The proposal is closed and bots never apply it. Your reason is kept in the rule's history and goes back to the Learning bot."
+        description="The proposal is closed and bots never apply it. Your reason is kept in the rule's history and goes back to the Learning Bot."
         confirmLabel="Reject rule"
         noteLabel="Reason"
         notePlaceholder="e.g. Too broad: this vendor also sells consumables."

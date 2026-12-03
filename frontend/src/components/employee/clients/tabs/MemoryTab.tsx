@@ -124,7 +124,7 @@ export function MemoryTab({
                 </LinkButton>
               }
             >
-              No rules yet. When you correct a bot, the Learning bot proposes a scoped rule here for your approval.
+              No rules yet. When you correct a bot, the Learning Bot proposes a scoped rule here for your approval.
             </EmptyLine>
           ) : (
             <ul className="divide-y divide-line">

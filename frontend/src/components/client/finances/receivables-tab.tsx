@@ -43,7 +43,7 @@ function InvoiceStatus({ invoice }: { invoice: Invoice }) {
 function ReminderButton({ invoice }: { invoice: Invoice }) {
   return (
     <AskGrokButton size="sm" prefill={reminderPrompt(invoice)}>
-      Draft a reminder with Grok
+      Draft a reminder with Grok Bot
     </AskGrokButton>
   );
 }

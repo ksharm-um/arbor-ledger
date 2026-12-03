@@ -15,7 +15,7 @@ import { EnterButton } from "./enter-button";
 import { HeroBackground } from "./hero-background";
 import type { Entering, LoginError } from "./model";
 
-const HEADLINE = ["Seven Grok bots keep the books.", "People approve what matters."];
+const HEADLINE = ["Grok Bot keeps the books.", "People approve what matters."];
 
 export function Hero({
   meta,

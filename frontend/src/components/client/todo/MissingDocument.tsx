@@ -96,7 +96,7 @@ export function MissingDocument({
                       busy={upload.busy}
                       disabled={deciding}
                       title="Drag the document here"
-                      busyLabel="Sending to Document Intelligence"
+                      busyLabel="Sending to Document Intelligence Bot"
                     />
                   </div>
                 ) : null}

@@ -193,7 +193,7 @@ function NowLine({
       />
     );
   } else if (status === "queued") {
-    content = <WorkingRow label="Queued for the bots" detail="The Chief of Staff bot picks it up in a moment." className="w-full" />;
+    content = <WorkingRow label="Queued for the bots" detail="The Chief of Staff Bot picks it up in a moment." className="w-full" />;
   } else if (status === "awaiting_employee") {
     content = (
       <p className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">

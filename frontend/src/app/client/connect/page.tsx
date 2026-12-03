@@ -114,7 +114,7 @@ export default function ConnectPage() {
         }
         actions={
           <>
-            <AskGrokButton>Ask Grok</AskGrokButton>
+            <AskGrokButton>Ask Grok Bot</AskGrokButton>
             {/* The one way to book from every other tab; on Meetings the booking panel is the page. */}
             {tab !== "meetings" ? (
               <Button variant="secondary" icon={<CalendarPlus />} onClick={() => setTab("meetings")}>

@@ -21,7 +21,7 @@ export function HistoryTab({ clientName, events }: { clientName: string; events:
           className="-mx-2.5"
           onClick={() => assistant.open(`Summarize what happened for ${clientName} this week.`)}
         >
-          Ask Grok to summarize
+          Ask Grok Bot to summarize
         </Button>
       }
     >

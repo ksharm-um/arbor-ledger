@@ -6,6 +6,7 @@
  *
  * Hooks: usePortal · useToast · useAssistant · useLive
  */
+import { botMentions } from "@/lib/bots";
 import { usePathname } from "next/navigation";
 import {
   createContext,
@@ -205,7 +206,7 @@ export function ToastProvider({ children, theme }: { children: ReactNode; theme?
       {/*
         The stack sits at the top right just under the bar, newest first. The bottom edge is where the actions live
         (message composers, drawer and dialog footers, the decision bar, the phone tab bar), so a toast never covers
-        them. Inside a portal it also moves left of the Ask Grok panel while that is open. While a drawer is open it
+        them. Inside a portal it also moves left of the Ask Grok Bot panel while that is open. While a drawer is open it
         never covers the drawer's header and status either: it moves into the page beside the panel when there is
         room, and otherwise sits just above the drawer's footer (globals.css, [data-toast-stack]).
       */}
@@ -616,7 +617,7 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
           refreshMeta();
         }, 300);
       }
-      const title = typeof event.title === "string" ? event.title.trim() : "";
+      const title = typeof event.title === "string" ? botMentions(event.title.trim()) : "";
       // the data views still refresh (above); only the echo of the user's own action is not toasted twice
       if (title && (topics.includes("approvals") || topics.includes("workflows")) && !isOwnAction(title, userNameRef.current, portal)) {
         showLiveToast(title, isWaitingOn(event.waiting_on) ? event.waiting_on : null);

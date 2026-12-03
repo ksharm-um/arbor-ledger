@@ -18,7 +18,7 @@ import { Check } from "lucide-react";
 import { BotAvatar, type BotState } from "@/components/domain/actors";
 import { GuardrailBadge } from "@/components/domain/chips";
 import { AnimatedBeam, type AnimatedBeamProps } from "@/components/vendor/magicui/animated-beam";
-import { BOTS, GUARDRAILS, isBotId } from "@/lib/bots";
+import { BOTS, GUARDRAILS, isBotId, actorLabel } from "@/lib/bots";
 import { readableText } from "@/lib/format";
 import type { BotId, GuardrailClass, Workflow, WorkflowStep } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -201,7 +201,7 @@ function isStopped(status: NodeStatus | undefined): boolean {
 
 /** Who does a step, in words: "Accounting bot", "System", "Client", "Accountant", or "You" for the viewer. */
 function actorName(actor: FlowActor, viewer?: Person): string {
-  if (actor.kind === "bot") return `${BOTS[actor.bot]?.name ?? "Unknown"} bot`;
+  if (actor.kind === "bot") return BOTS[actor.bot]?.name ?? "Unknown Bot";
   if (actor.kind === "system") return "System";
   if (actor.kind === viewer) return "You";
   return actor.kind === "client" ? "Client" : "Accountant";
@@ -721,7 +721,7 @@ function FleetTile({
   const waitedOn: Person = toClient ? "client" : "employee";
   const word = state === "waiting" ? (waitedOn === viewer ? "Waiting on you" : toClient ? "Waiting on client" : "Waiting on accountant") : look.word;
   const paused = state === "paused";
-  const name = entry?.name || meta.name;
+  const name = entry?.name ? actorLabel(entry.name) : meta.name;
   const detail = entry?.detail || entry?.role || meta.role;
 
   const content = (

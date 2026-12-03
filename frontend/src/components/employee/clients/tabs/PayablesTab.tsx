@@ -112,7 +112,7 @@ export function PayablesTab({ data, accounts }: { data: Client360; accounts: Acc
           label="Overdue receivables"
           // overdue receivables are the client's to chase: the client's colour, the same on every page of both portals
           value={<Figure value={o.ar_overdue} format="compact" className={o.ar_overdue > 0 ? "text-info-fg" : undefined} />}
-          sub={o.ar_overdue > 0 ? "Cash Operations drafts the reminders" : "Nothing overdue"}
+          sub={o.ar_overdue > 0 ? "Cash Operations Bot drafts the reminders" : "Nothing overdue"}
         />
       </StatGrid>
 

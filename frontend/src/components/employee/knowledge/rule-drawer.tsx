@@ -1,5 +1,6 @@
 "use client";
 
+import { actorLabel } from "@/lib/bots";
 import type { ReactNode } from "react";
 import { Button, Drawer, KeyValue } from "@/components/ui";
 import { ActorChip, GuardrailBadge, RuleSummary, StatusChip, TestResults } from "@/components/domain";
@@ -215,7 +216,7 @@ export function RuleDrawer({
                 <RefText>{source.id}</RefText>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {source.by} · {timeAgo(source.at)}
+                  {actorLabel(source.by)} · {timeAgo(source.at)}
                 </span>
               </p>
               <p className="mt-1 text-[0.8125rem] leading-5 text-ink-2">{readableText(source.summary)}</p>

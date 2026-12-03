@@ -56,7 +56,7 @@ function WorkflowRef({ viewer, id }: { viewer: Viewer; id: string }) {
 
 /** Grok is named in words: plain quiet text after a bot's name, set like a person's role ("Client"). */
 function GrokTag() {
-  return <span className="shrink-0 text-ink-3">Grok</span>;
+  return <span className="shrink-0 text-ink-3">Grok Bot</span>;
 }
 
 /** A request says whose move it is: the client's when the firm asks, the firm's when the client asks. */
@@ -74,7 +74,7 @@ function RequestTag({ message }: { message: Message }) {
 function SystemLine({ message, viewer, fresh }: { message: Message; viewer: Viewer; fresh: boolean }) {
   const isSummary = message.kind === "summary";
   const bot = message.from_type === "bot" ? resolveBot(message.from_name) : null;
-  const from = bot ? `${bot.name} bot` : actorLabel(message.from_name);
+  const from = bot ? bot.name : actorLabel(message.from_name);
   return (
     <li className={cn("min-w-0", fresh && "animate-fade-in")}>
       <div className="flex items-center gap-x-2 text-xs leading-4 text-ink-3">
@@ -122,7 +122,7 @@ function Entry({
   const signed = own && viewerName === undefined;
   const isBot = message.from_type === "bot";
   const bot = isBot ? resolveBot(message.from_name) : null;
-  const name = isBot ? (bot ? `${bot.name} bot` : actorLabel(message.from_name)) : message.from_name || actorLabel(message.from_type);
+  const name = isBot ? (bot ? bot.name : actorLabel(message.from_name)) : message.from_name || actorLabel(message.from_type);
   const role = message.from_type === "client" ? "Client" : message.from_type === "employee" ? "Accountant" : null;
   const request = message.kind === "request";
 

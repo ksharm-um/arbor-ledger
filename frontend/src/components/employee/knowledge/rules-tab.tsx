@@ -159,7 +159,7 @@ export function RulesTab({
           icon={<BookOpen />}
           title={filtered ? "No rule matches these filters" : "No rules yet"}
           description={
-            filtered ? "Try another status or scope." : "Rules appear here once the Learning bot proposes one from a human correction."
+            filtered ? "Try another status or scope." : "Rules appear here once the Learning Bot proposes one from a human correction."
           }
           action={
             filtered ? (

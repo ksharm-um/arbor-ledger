@@ -17,9 +17,10 @@ function versionText(version: string): string {
  */
 function ownName(skill: Skill, botName: string | null): string | null {
   const name = skill.name.trim();
+  botName = botName?.replace(/ Bot$/, "") ?? null;
   if (!botName || !name.toLowerCase().startsWith(botName.trim().toLowerCase())) return name || null;
   const rest = name.slice(botName.trim().length).trim();
-  return rest === "" || /^(playbook|skills?)$/i.test(rest) ? null : name;
+  return rest === "" || /^(?:Bot\s+)?(?:playbook|skills?)$/i.test(rest) ? null : name;
 }
 
 /** The versioned playbooks each bot retrieves, as a roster: the bot, what it knows how to do, the tools it may use. */

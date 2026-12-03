@@ -74,7 +74,7 @@ export default function DocumentsPage() {
 
   const sendFile = (file: File) => {
     void upload.run(() => clientApi.uploadDocument(file), {
-      success: "Sent to Document Intelligence",
+      success: "Sent to Document Intelligence Bot",
       error: "Upload failed",
       onSuccess: (result) => {
         onUploaded(result);
@@ -86,7 +86,7 @@ export default function DocumentsPage() {
   const sendSample = (item: SampleDoc) => {
     void sample.run(() => clientApi.uploadSample(item.id), {
       key: item.id,
-      success: "Sent to Document Intelligence",
+      success: "Sent to Document Intelligence Bot",
       error: "Could not send the sample",
       onSuccess: onUploaded,
     });
@@ -115,7 +115,7 @@ export default function DocumentsPage() {
             <LinkButton href="/client/todo" variant="secondary" icon={<ListChecks />}>
               To-do
             </LinkButton>
-            <AskGrokButton prefill="What is the status of the last document I sent?">Ask Grok</AskGrokButton>
+            <AskGrokButton prefill="What is the status of the last document I sent?">Ask Grok Bot</AskGrokButton>
           </>
         }
       />

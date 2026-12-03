@@ -52,7 +52,7 @@ export function LearningLoop({ knowledge, failed = false }: { knowledge: Knowled
     {
       key: "propose",
       title: "Propose",
-      line: "The Learning bot proposes a scoped rule, never a model change.",
+      line: "The Learning Bot proposes a scoped rule, never a model change.",
       count: proposed,
       label: "proposed",
       waiting: false,

@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import { Marker, resolveBot } from "@/components/domain";
 import { EmptyState, Input } from "@/components/ui";
-import { demoNow, toDate } from "@/lib/format";
+import { demoNow, readableText, toDate } from "@/lib/format";
 import type { Message, MessageThread } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +62,7 @@ function preview(message: Message, viewerName: string): { who: string; text: str
   const text = message.body.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
   if (message.from_type === "bot") {
     const bot = resolveBot(message.from_name);
-    return { who: bot ? `${bot.name} bot` : message.from_name, text };
+    return { who: bot ? bot.name : message.from_name, text: readableText(text) };
   }
   if (message.from_type === "employee" && message.from_name === viewerName) return { who: "You", text };
   return { who: message.from_name.split(" ")[0] || message.from_name, text };

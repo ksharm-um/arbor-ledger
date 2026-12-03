@@ -117,7 +117,7 @@ function EmployeePreview() {
         </Lane>
       </div>
       <p className="sr-only">
-        Preview: two decisions need the controller, one workflow is running with the Document Intelligence bot, two are
+        Preview: two decisions need the controller, one workflow is running with the Document Intelligence Bot, two are
         waiting on clients.
       </p>
     </div>

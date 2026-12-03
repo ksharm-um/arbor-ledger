@@ -27,7 +27,7 @@ export interface AskGrokButtonProps {
 /** Opens the Ask Grok panel, optionally with a question already typed in. */
 export function AskGrokButton({
   prefill,
-  children = "Ask Grok",
+  children = "Ask Grok Bot",
   size = "md",
   block,
   before,

@@ -17,7 +17,7 @@ import { clientHref, useStartClose } from "./helpers";
  */
 const CLOSE_RUNNER: Record<Driver, string> = {
   native: "Arbor Ledger sends the month-end close webhook to the Grok Bot routine.",
-  api: "Arbor Ledger starts the close in the app, and each bot runs as a Grok agent on the Grok API.",
+  api: "Arbor Ledger starts the close in the app, and each bot runs as a Grok Bot agent on the Grok API.",
   sim: "Arbor Ledger starts the close in the app, and the Simulation plays the bots.",
 };
 
@@ -135,8 +135,8 @@ function StartCloseDialog({
             <div>
               <p className="ui-label">What happens next</p>
               <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
-                {runner} Chief of Staff plans the work, Accounting reconciles the bank feed and proposes adjusting
-                entries, and the Controller bot prepares a decision package. Nothing posts and the period does not lock
+                {runner} Chief of Staff Bot plans the work, Accounting Bot reconciles the bank feed and proposes adjusting
+                entries, and the Controller Bot prepares a decision package. Nothing posts and the period does not lock
                 until you sign off.
               </p>
             </div>

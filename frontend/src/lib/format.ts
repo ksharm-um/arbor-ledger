@@ -1,4 +1,5 @@
 /** Formatting helpers shared by both portals. */
+import { botMentions } from "./bots";
 import clsx, { type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
@@ -247,5 +248,5 @@ export const ISO_DATE_IN_TEXT = /(?<![\w.-])\d{4}-\d{2}-\d{2}(?![\w-]|\.\w)/g;
  */
 export function readableText(text: string | null | undefined): string {
   if (!text) return "";
-  return text.replace(ISO_DATE_IN_TEXT, (match) => readableDate(match));
+  return botMentions(text).replace(ISO_DATE_IN_TEXT, (match) => readableDate(match));
 }

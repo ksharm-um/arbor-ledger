@@ -1,7 +1,7 @@
 # Arbor Ledger — an AI-native accounting firm
 
-Client Accounting Services (bookkeeping, bill pay, month-end close) for small businesses, run by **seven Grok bots**
-with people at the signature and judgment points. Two apps share one workflow state:
+**Grok Bot** directs seven roles that handle bookkeeping, bill payments and the monthly close for small businesses.
+The owner authorizes payments, and the accountant reviews unusual entries and signs off on the books. Both apps share the same workflow record.
 
 | | Who | What they do |
 |---|---|---|
@@ -9,8 +9,8 @@ with people at the signature and judgment points. Two apps share one workflow st
 | **Employee portal** `/employee` | Controller (Jordan) | Supervise, resolve, approve, teach |
 
 **Grokathon submission.** Follow an $8,450 espresso machine from invoice to authorized payment, then close the
-roaster’s November books. The writeup covers the seven bot templates and traces Cash Operations executing the
-authorized payment in native run `WF-2018` and the Controller publishing the signed close in `WF-2020`.
+roaster’s November books. The writeup covers the seven bot templates and traces Cash Operations Bot executing the
+authorized payment in native run `WF-2018` and Controller Bot publishing the signed close in `WF-2020`.
 [Read the submission writeup](docs/GROKATHON.md)
 
 Two workflows are run end to end by Grok Bot, each started by a webhook from one of the apps:
@@ -22,7 +22,7 @@ Two workflows are run end to end by Grok Bot, each started by a webhook from one
 
 All business data is fictional. No real money, payroll, tax filing or bank access — payments and connections are simulated.
 
-New to the project? [`SETUP.md`](SETUP.md) is the step-by-step guide: install, run, connect Grok, run the demo, fix common problems.
+New to the project? [`SETUP.md`](SETUP.md) is the step-by-step guide: install, run, connect Grok Bot, run the demo, fix common problems.
 
 ## Run it
 
@@ -46,7 +46,7 @@ On other ports, start the API with `--port 8001` and the portals with
 Open <http://localhost:3000>. It works with **no keys at all** (the Simulation driver). The first boot writes the
 fictional dataset to `backend/data/arbor_ledger.xlsx` — the Excel workbook is the single source of truth.
 
-## Connect Grok
+## Connect Grok Bot
 
 Everything can be set at runtime in **Employee portal → Settings → Integrations** (or in `backend/.env`,
 see `backend/.env.example`).
@@ -54,7 +54,7 @@ see `backend/.env.example`).
 | Driver | What drives the bots | Needs |
 |---|---|---|
 | `native` | **Grok Bot routines.** The app POSTs each routine's webhook; a Grok Bot run on your Mac works the workflow by calling the app's tools over HTTP (or MCP). | Two routines ("POST to" URL + key) and the bot token in `~/.arbor/env`; a public URL only if a Bot calls from another machine |
-| `api` | **Grok API.** The same seven roles as Grok agents with custom function calling (Responses API), orchestrated in-app. | `XAI_API_KEY` |
+| `api` | **Grok API.** The app directs the same seven roles through the Grok API using custom function calling (Responses API). | `XAI_API_KEY` |
 | `sim` | Deterministic stand-in so every button works offline. | nothing |
 
 `auto` (default) picks native → api → sim. All three go through the same tool registry and guardrail gateway, and
@@ -68,8 +68,8 @@ takes the step, so work never stalls; once Grok Bot has acted, a stop waits for 
 1. Leave *Public base URL* empty. Routine runs execute on your Mac and call `http://127.0.0.1:8000` directly; a tunnel
    is needed only for a Bot on another machine.
 2. Create the seven Bots from the templates in [`bots/`](bots/README.md) (the same text the Grok API driver uses as
-   system prompts). Arbor Chief of Staff owns both routines and does every stage, acting as the role each brief names.
-3. Copy the role files to `~/arbor/bots/`, and have Arbor Chief of Staff save the bot token from Integrations with
+   system prompts). Arbor Chief of Staff Bot owns both routines and does every stage, acting as the role each brief names.
+3. Copy the role files to `~/arbor/bots/`, and have Arbor Chief of Staff Bot save the bot token from Integrations with
    `ARBOR_BASE_URL=http://127.0.0.1:8000` in `~/.arbor/env`.
 4. Create the two webhook routines, paste each routine's **POST to** URL and **key** into Integrations →
    *Send test webhook*, and set the *Grok Bot timeout* to 120 seconds.
@@ -80,10 +80,10 @@ Open the client portal and the employee portal side by side.
 
 **Workflow 1 — Bill to Pay**
 1. Client → *Documents* → *Try a sample invoice* → send the sample **Espresso machine invoice** ($8,450, sample S1).
-2. Employee → *Workflows*: the Controller bot flagged it (expensed above the $2,500 capitalization threshold).
+2. Employee → *Workflows*: Controller Bot flagged it (expensed above the $2,500 capitalization threshold).
    Open the workflow → **Review decision** → **Correct** → `1500 Equipment`.
 3. Client → *To-do* → **Authorize payment**. The backend posts the entries and simulates the payment; both dashboards update.
-4. Employee: the Learning bot proposes a scoped rule with its test results → **Approve and publish**.
+4. Employee: Learning & Optimization Bot proposes a scoped rule with its test results → **Approve and publish**.
 5. Client → send the sample **Coffee grinder invoice** (same vendor, $3,200, sample S4): the rule is reused — it goes
    straight to the client's authorization.
 6. Optional: the sample **Packaging invoice with new bank details** ($1,136.50, sample S3) asks to pay a new bank account
@@ -92,8 +92,8 @@ Open the client portal and the employee portal side by side.
 
 **Workflow 2 — Month-end Close**
 1. Employee → *Inbox* → **Start month-end close** for Kerrytown Coffee Roasters.
-2. The bots reconcile the bank feed, auto-categorize what approved rules cover, and ask the client about one unknown
-   $1,840 payment. Client → *To-do* → pick an answer.
+2. Grok Bot directs the close. Accounting Bot matches bank transactions to the books, and Client Relations Bot asks
+   the client about an unexplained $1,840 debit. Client → *To-do* → pick an answer.
 3. Employee → the sign-off package: reconciliation, checklist, variances, adjusting entries → **Sign off**. A possible
    duplicate PIXELSUITE charge ($59.99) is flagged as a warning: you can sign past it, and signing off records it as
    resolved, with a note to dispute the charge with the vendor.
@@ -105,7 +105,7 @@ Open the client portal and the employee portal side by side.
 
 | File | What it covers |
 |---|---|
-| [`SETUP.md`](SETUP.md) | step-by-step setup, connecting Grok, the demo, troubleshooting |
+| [`SETUP.md`](SETUP.md) | step-by-step setup, connecting Grok Bot, the demo, troubleshooting |
 | [`docs/GROKATHON.md`](docs/GROKATHON.md) | submission writeup, both demo workflows and the seven bot roles |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | technical architecture, tool scopes, safeguards and data model |
 | [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | the interface rules: themes, colour, type, layout, components |
@@ -127,7 +127,7 @@ backend/app/
   drivers.py         Grok API driver and simulated driver
   grok.py            Grok API client (Responses API function calling, Chat Completions fallback)
   learning.py        capture → propose → evaluate → approve → publish → measure
-  assistant.py       "Ask Grok" in both portals
+  assistant.py       "Ask Grok Bot" in both portals
 bots/                the seven bot templates + two routine prompts
 frontend/src/        Next.js: app/ (landing, client and employee portals, /design reference), components/
                      (ui kit, fx and domain building blocks, shell, vendor: React Bits, Magic UI, 21st.dev, Uiverse),

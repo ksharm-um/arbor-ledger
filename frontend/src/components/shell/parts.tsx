@@ -19,7 +19,7 @@ import { MotionConfig, motion, type Transition } from "motion/react";
 import { ArrowLeft, ArrowRight, Bell, ChevronsUpDown, ExternalLink, LogOut, Menu, Monitor, X, type LucideIcon } from "lucide-react";
 import { ErrorState, Spinner } from "@/components/ui";
 import { clearSession } from "@/lib/api";
-import { BOTS, isBotId } from "@/lib/bots";
+import { BOTS, isBotId, actorLabel } from "@/lib/bots";
 import { DRIVERS, isDriverKey } from "@/lib/drivers";
 import { dateFull, dateShort, dateTime, readableText, timeAgo } from "@/lib/format";
 import { setSystemAppearance, useSystemAppearance } from "@/lib/theme";
@@ -727,13 +727,13 @@ export function AskGrokToggle({ onClick, active }: { onClick: () => void; active
     <button
       type="button"
       onClick={onClick}
-      aria-label="Ask Grok"
+      aria-label="Ask Grok Bot"
       aria-pressed={active}
       data-ask-grok-toggle=""
       className={cn("ui-btn ui-btn-secondary ui-btn-sm h-8", active && "border-ink-4 bg-well")}
     >
       <GrokMarker />
-      Ask Grok
+      Ask Grok Bot
     </button>
   );
 }
@@ -878,7 +878,7 @@ export function NotificationsBell({
                           )}
                           <span className="mt-1 block truncate text-[0.6875rem] leading-4 text-ink-3">
                             {fresh && <span className="font-medium text-ink">New · </span>}
-                            {event.actor_label}
+                            {event.actor_type === "bot" ? actorLabel(event.actor_label || event.actor) : event.actor_label}
                             {target}
                             {showClient && event.client_name ? ` · ${event.client_name}` : ""}
                           </span>

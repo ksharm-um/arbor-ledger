@@ -184,7 +184,7 @@ export function TasksCard({
     >
       {rows.length === 0 ? (
         <EmptyLine>
-          <span className="font-medium text-ink-2">No tasks yet.</span> Tasks appear as the Chief of Staff bot plans and delegates the work.
+          <span className="font-medium text-ink-2">No tasks yet.</span> Tasks appear as the Chief of Staff Bot plans and delegates the work.
         </EmptyLine>
       ) : (
         <ul className="divide-y divide-line">

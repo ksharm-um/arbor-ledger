@@ -27,7 +27,7 @@ export const PORTAL_COPY: Record<Portal, PortalCopy> = {
     placeholderName: "Demo business owner",
     verbs: [
       { label: "See", detail: "Cash, margin and bills in plain English" },
-      { label: "Ask", detail: "Grok answers from your live books" },
+      { label: "Ask", detail: "Grok Bot answers from your live books" },
       { label: "Provide", detail: "Upload invoices, explain transactions" },
       { label: "Approve", detail: "Authorize payments before money moves" },
     ],

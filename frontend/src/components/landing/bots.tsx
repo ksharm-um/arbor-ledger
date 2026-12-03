@@ -15,8 +15,8 @@ export function Bots() {
     <LandingSection
       id="bots"
       label="The bots"
-      title="Seven Grok bots, one job each"
-      description="Every bot runs from its own template with a scoped set of tools. The bot that prepares a payment cannot approve it, and the Controller verifies but never approves."
+      title="Seven roles run by Grok Bot"
+      description="Every bot runs from its own template with a scoped set of tools. The bot that prepares a payment cannot approve it, and the Controller Bot verifies but never approves."
     >
       <ol aria-label="The seven bots" className="divide-y divide-line border-y border-line">
         {BOT_ORDER.map((id) => {

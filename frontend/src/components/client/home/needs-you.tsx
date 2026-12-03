@@ -1,5 +1,6 @@
 "use client";
 
+import { actorLabel } from "@/lib/bots";
 import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import { LinkButton } from "@/components/ui";
 import { Section } from "@/components/fx";
@@ -56,7 +57,7 @@ function TodoRow({ item, today, primary, readOnly }: { item: TodoItem; today: st
           <p className="mt-0.5 text-xs leading-5 text-ink-3">
             {KIND[approval.kind] ?? FALLBACK_KIND}
             <Dot />
-            Requested by {approval.requested_by_label}
+            Requested by {actorLabel(approval.requested_by_label || approval.requested_by)}
             {due ? (
               <>
                 <Dot />

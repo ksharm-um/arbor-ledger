@@ -1,5 +1,6 @@
 "use client";
 
+import { actorLabel } from "@/lib/bots";
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { GuardrailBadge, Marker } from "@/components/domain";
@@ -60,7 +61,7 @@ export function DecisionPackage({
             <Disclosure title="Decision details">
               <GuardrailBadge klass={approval.guardrail_class} kind={approval.kind} />
               {approval.policy ? <p className="text-sm">{approval.policy}</p> : null}
-              <p className="text-sm text-ink-3">{approval.requested_by_label} · {dateTime(approval.requested_at)} · {approval.id}</p>
+              <p className="text-sm text-ink-3">{actorLabel(approval.requested_by_label || approval.requested_by)} · {dateTime(approval.requested_at)} · {approval.id}</p>
             </Disclosure>
           </div>
       {approval.kind === "journal_entry_review" ? (

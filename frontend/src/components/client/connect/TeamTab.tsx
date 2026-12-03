@@ -169,7 +169,7 @@ export function TeamTab({
         </Card>
       </div>
 
-      <Section title="Who does what" description="Grok keeps things moving. A person makes every judgment call.">
+      <Section title="Who does what" description="Grok Bot keeps things moving. A person makes every judgment call.">
         <div className="grid gap-x-12 gap-y-10 @3xl:grid-cols-2">
           <section aria-labelledby="grok-handles" className="min-w-0">
             <div className="flex items-center gap-3">
@@ -178,7 +178,7 @@ export function TeamTab({
               </span>
               <div className="min-w-0">
                 <h3 id="grok-handles" className="text-sm font-semibold leading-5 tracking-tight text-ink">
-                  What Grok handles
+                  What Grok Bot handles
                 </h3>
                 <p className="text-xs leading-4 text-ink-3">Right away, around the clock</p>
               </div>

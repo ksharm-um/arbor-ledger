@@ -140,7 +140,7 @@ export function JournalEntryReview({
               accounts.loading
                 ? "Loading the chart of accounts…"
                 : recommended && recommended === accountCode
-                  ? "Pre-selected from the Controller bot's recommendation."
+                  ? "Pre-selected from the Controller Bot's recommendation."
                   : undefined
             }
             error={accounts.error ? "The chart of accounts did not load." : null}
@@ -181,7 +181,7 @@ export function JournalEntryReview({
             </Button>
           </div>
         ) : null}
-        <Field label="Note for the audit trail" hint="Optional. Why this coding is right. The Learning bot reads it." className="mt-4">
+        <Field label="Note for the audit trail" hint="Optional. Why this coding is right. The Learning Bot reads it." className="mt-4">
           <Textarea
             rows={2}
             value={note}
@@ -278,7 +278,7 @@ export function JournalEntryReview({
         {correctionForm ? (
           // while correcting, the bar holds the form's two actions and nothing else
           <DecisionBar
-            hint="Your correction is captured as a lesson, and the Learning bot will propose a rule from it."
+            hint="Your correction is captured as a lesson, and the Learning Bot will propose a rule from it."
             primary={
               <Button
                 icon={<Check />}
@@ -296,7 +296,7 @@ export function JournalEntryReview({
           </DecisionBar>
         ) : (
           <DecisionBar
-            hint={allowed.includes("correct") ? "Your correction is captured as a lesson, and the Learning bot will propose a rule from it." : null}
+            hint={allowed.includes("correct") ? "Your correction is captured as a lesson, and the Learning Bot will propose a rule from it." : null}
             primary={
               allowed.includes("approve") ? (
                 <Button icon={<Check />} loading={decision.busyKey === "approve"} disabled={decision.busy} onClick={() => setDialog("approve")}>
@@ -344,7 +344,7 @@ export function JournalEntryReview({
                   , with the debit to <span className="font-mono">{targetLine.account_code}</span> {targetLine.account_name}
                 </>
               ) : null}
-              . The workflow moves on: Cash Operations prepares the payment and asks the client to authorize it.
+              . The workflow moves on: Cash Operations Bot prepares the payment and asks the client to authorize it.
             </>
           ) : (
             "The entry posts to the ledger as proposed and the workflow moves on to the payment."
@@ -357,7 +357,7 @@ export function JournalEntryReview({
         open={dialog === "return"}
         onClose={() => setDialog(null)}
         title="Return this entry to the bot?"
-        description="The Accounting bot re-runs its proposal with your note. Nothing posts until a new proposal is approved."
+        description="The Accounting Bot re-runs its proposal with your note. Nothing posts until a new proposal is approved."
         confirmLabel="Return to bot"
         noteLabel="What should the bot reconsider?"
         notePlaceholder="e.g. Check whether installation should be capitalized with the machine."
