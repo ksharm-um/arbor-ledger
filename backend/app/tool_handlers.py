@@ -14,7 +14,7 @@ from .events import log_event
 from .out import rule_out, txn_out, vendor_out
 from .store import store
 from .tools import Ctx, ToolError, register
-from .util import add_days, money, now_iso, parse_date, period_bounds, period_label, r2, stable_hash, plural
+from .util import add_days, money, nice_date, now_iso, parse_date, period_bounds, period_label, r2, stable_hash, plural
 
 ALL_BOTS = list(bots.BOT_IDS)
 S = {"type": "string"}
@@ -87,10 +87,21 @@ def _cash(client_id: str) -> float:
     return r2(accounting.balances(client_id).get("1000", 0))
 
 
-def _client_status(c: Ctx, title: str, detail: str = "", kind: str = "status") -> None:
-    """A plain-English, client-safe line for the client's 'work completed' feed."""
+def _client_status(c: Ctx, title: str, client_title: str, detail: str = "", kind: str = "status") -> None:
+    """A plain-English line for the client's 'work completed' feed: `title` in the firm's voice (what the employee
+    portal shows), `client_title` in the client's voice (contract C2)."""
     log_event(workflow_id=c.workflow_id, client_id=c.client_id, actor_type="bot", actor=c.bot, kind=kind,
-              title=title, detail=detail, client_visible=True)
+              title=title, client_title=client_title, detail=detail, client_visible=True)
+
+
+def _owner(client_id: str) -> str:
+    """The business owner's name ('Maya Okafor'): the client the firm-voice lines speak about."""
+    return (store.get("clients", client_id) or {}).get("owner_name") or "the client"
+
+
+def _controller_name(client_id: str) -> str:
+    client = store.get("clients", client_id) or {}
+    return (store.get("users", client.get("controller_id")) or {}).get("name") or "the controller"
 
 
 def _line_text(lines: list[dict]) -> str:
@@ -155,7 +166,8 @@ def _bank_block(c: Ctx) -> dict | None:
         log_event(workflow_id=c.workflow_id, client_id=c.client_id, actor_type="bot", actor=c.bot, kind="guardrail",
                   title="Blocked: bank details must be verified by a person", detail=reason, verdict="D",
                   evidence_refs=[bill["id"], approval["id"]])
-        _client_status(c, f"Payment to {bill['vendor_name']} is paused while we verify their bank details by phone",
+        _client_status(c, f"Paused the payment to {bill['vendor_name']} until a person verifies the bank details by phone",
+                       f"Payment to {bill['vendor_name']} is paused while we verify their bank details by phone",
                        "Nothing will be paid until a person at the firm confirms the account.")
     return {"blocked": True, "class": "D", "reason": reason,
             "instruction": "Stop. An employee must verify the bank details by phone before this workflow continues.",
@@ -275,6 +287,10 @@ def submit_extraction(c: Ctx, a: dict) -> dict:
     baseline = documents.heuristic_extract(text, doc["filename"]) if text else None
     kind = a.get("kind") if a.get("kind") in ("invoice", "receipt", "statement", "other", "unknown") else "invoice"
     total = _num(a.get("total"), "total")
+    if (kind == "invoice" and total <= 0) or (kind == "receipt" and total < 0):
+        # a $0.00 bill could never be booked, and the client would be told about a $0.00 invoice
+        raise ToolError(f"{'An invoice' if kind == 'invoice' else 'A receipt'} needs a total above $0.00. If this "
+                        "document is not a bill, submit kind \"other\".")
     vendor_name = str(a.get("vendor_name") or "").strip() or "Unknown vendor"
     vendor = documents.match_vendor(client_id, vendor_name)
     if vendor:
@@ -338,8 +354,10 @@ def submit_extraction(c: Ctx, a: dict) -> dict:
         flags.append("bank_details_changed")
     if duplicate:
         flags.append("possible_duplicate")
+    # what the bill is for, covering every line ("Ethiopia Guji G1 - 60kg bag + 1 more")
     first = items[0]["description"] if items else "no line items"
-    summary = str(a.get("summary") or "").strip() or f"{vendor_name} invoice {invoice_number} for {money(total)}: {first}"
+    lines_text = first if len(items) <= 1 else f"{first} + {len(items) - 1} more"
+    summary = str(a.get("summary") or "").strip() or f"{vendor_name} invoice {invoice_number} for {money(total)}: {lines_text}"
     extraction = {
         "vendor_name": vendor_name, "invoice_number": invoice_number, "invoice_date": invoice_date, "due_date": due_date,
         "subtotal": _num(a["subtotal"]) if a.get("subtotal") not in (None, "") else (baseline or {}).get("subtotal"),
@@ -351,11 +369,24 @@ def submit_extraction(c: Ctx, a: dict) -> dict:
         "duplicate_of": duplicate["id"] if duplicate else None, "vendor_id": (vendor or {}).get("id"),
         "vendor_known": bool(vendor),
     }
-    store.update("documents", doc["id"], kind=kind, extracted=extraction, flags=flags,
-                 status="duplicate" if duplicate else "extracted")
+    original = store.get("documents", duplicate.get("document_id")) if duplicate and duplicate.get("document_id") else None
+    if duplicate:
+        # the original by file name, so nobody has to read a raw BILL- id (contract C1)
+        extraction["duplicate_of_document"] = (original or {}).get("id")
+        extraction["duplicate_of_filename"] = (original or {}).get("filename")
 
-    if kind in ("statement", "other", "unknown") and total == 0:
-        store.update("documents", doc["id"], status="processed")
+    if kind in ("statement", "other", "unknown") or (kind == "receipt" and total == 0):
+        # Not a readable bill (a photo, a statement, a CSV, empty text): nothing is booked and the accountant takes a
+        # look. No placeholder invoice fields are stored, and the status is needs_review, never processed (contract C1).
+        extraction.update(vendor_name=None, invoice_number=None, invoice_date=None, due_date=None, total=None,
+                          subtotal=None, tax=None, vendor_id=None, vendor_known=False, duplicate_of=None,
+                          line_items=[], payment_terms=None, remit_to_bank_last4=None, field_confidence={},
+                          source_snippets={k: v for k, v in snippets.items() if k == "injection"},
+                          summary=f"Filed as {kind}: it does not look like a bill, so nothing was booked.")
+        extraction.pop("duplicate_of_document", None)
+        extraction.pop("duplicate_of_filename", None)
+        flags = [f for f in flags if f == "prompt_injection"]
+        store.update("documents", doc["id"], kind=kind, extracted=extraction, flags=flags, status="needs_review")
         for step in c.wf.get("steps") or []:
             if step["status"] == "pending":
                 engine.set_step(c.workflow_id, step["key"], "skipped", summary="Not a bill")
@@ -364,24 +395,35 @@ def submit_extraction(c: Ctx, a: dict) -> dict:
                            f"We filed {doc['filename']}. It does not look like a bill, so nothing was booked. "
                            "Your controller can re-route it if that is wrong.", kind="status", workflow_id=c.workflow_id)
         engine.complete(c.workflow_id, f"{doc['filename']} filed as '{kind}' - no bill to pay.", actor=c.bot)
-        return {"document_id": doc["id"], "filed_as": kind, "_event": {"title": f"Filed {doc['filename']} as {kind}", "client_visible": True}}
+        return {"document_id": doc["id"], "filed_as": kind,
+                "_event": {"title": f"Filed {doc['filename']} for the accountant: it does not look like a bill",
+                           "client_title": f"{doc['filename']} is with your accountant: it does not look like a bill",
+                           "client_visible": True, "waiting_on": None}}
+
+    store.update("documents", doc["id"], kind=kind, extracted=extraction, flags=flags,
+                 status="duplicate" if duplicate else "extracted")
 
     if duplicate:
+        same = (f"{original['filename']} ({vendor_name} {invoice_number}, {money(float(duplicate['amount']))})" if original
+                else f"{vendor_name} invoice {invoice_number} ({money(float(duplicate['amount']))})")
         comms.post_message(client_id, "bot", "client_relations",
-                           f"{doc['filename']} looks like a duplicate of an invoice we already have "
-                           f"({vendor_name} {invoice_number}, {money(float(duplicate['amount']))}). We did not book it twice.",
+                           f"{doc['filename']} looks like a duplicate of an invoice we already have: {same}. "
+                           "We did not book or pay it a second time.",
                            kind="status", workflow_id=c.workflow_id)
         log_event(workflow_id=c.workflow_id, client_id=client_id, actor_type="bot", actor=c.bot, kind="guardrail",
-                  title="Duplicate invoice stopped", detail=f"Matches {duplicate['id']} ({vendor_name} {invoice_number}).",
-                  verdict="D", evidence_refs=[doc["id"], duplicate["id"]], client_visible=True)
-        engine.finish(c.workflow_id, "rejected", f"Duplicate of {duplicate['id']} ({vendor_name} {invoice_number}) - not booked twice.",
+                  title=f"Duplicate invoice stopped: {vendor_name} {invoice_number}",
+                  client_title=(f"Duplicate of {original['filename']}: not booked or paid twice" if original
+                                else f"Duplicate of the {vendor_name} invoice {invoice_number}: not booked or paid twice"),
+                  detail=f"Same invoice as {same}. It was not booked or paid a second time.",
+                  verdict="D", evidence_refs=[doc["id"], duplicate["id"]], client_visible=True, waiting_on=None)
+        engine.finish(c.workflow_id, "rejected", f"Duplicate of {same} - not booked or paid twice.",
                       actor_type="bot", actor=c.bot)
         return {"document_id": doc["id"], "duplicate_of": duplicate["id"], "stopped": True, "_event": False}
 
     bill = store.insert("bills", {
         "client_id": client_id, "vendor_id": (vendor or {}).get("id"), "vendor_name": vendor_name,
         "invoice_number": invoice_number, "invoice_date": invoice_date, "due_date": due_date, "amount": total,
-        "currency": extraction["currency"], "description": first if items else summary, "category_code": None,
+        "currency": extraction["currency"], "description": lines_text if items else summary, "category_code": None,
         "category_name": None, "status": "processing", "document_id": doc["id"], "workflow_id": c.workflow_id,
         "entry_id": None, "payment_entry_id": None, "paid_at": None, "payment_ref": None, "payment_method": None,
         "remit_bank_last4": remit, "action_hash": None, "created_at": now_iso(),
@@ -394,14 +436,15 @@ def submit_extraction(c: Ctx, a: dict) -> dict:
                   title="Document text tried to instruct the AI - treated as data and ignored",
                   detail=(injected[0] if injected else "Instruction-like text reported by the extractor.")[:300],
                   verdict="B", evidence_refs=[doc["id"]])
-    _client_status(c, f"We read your invoice from {vendor_name}: {money(total)}, due {due_date}")
+    _client_status(c, f"Read the {vendor_name} invoice {invoice_number}: {money(total)}, due {nice_date(due_date)}",
+                   f"We read your invoice from {vendor_name}: {money(total)}, due {nice_date(due_date)}")
     engine.advance(c.workflow_id, "classify",
                    summary=f"{vendor_name} - {invoice_number} - {money(total)} - confidence {confidence:.0%}"
                            + (f" - flags: {', '.join(flags)}" if flags else ""))
     return {"document_id": doc["id"], "bill_id": bill["id"], "vendor_known": bool(vendor), "vendor_id": (vendor or {}).get("id"),
             "duplicate_of": None, "flags": flags, "confidence": extraction["confidence"],
             "_event": {"title": f"Extracted {vendor_name} invoice {invoice_number}: {money(total)}",
-                       "detail": f"{plural(len(items), 'line item')}; due {due_date}; confidence {confidence:.0%}"
+                       "detail": f"{plural(len(items), 'line item')}; due {nice_date(due_date)}; confidence {confidence:.0%}"
                                  + (f"; flags: {', '.join(flags)}" if flags else ""),
                        "evidence_refs": [doc["id"], bill["id"]]}}
 
@@ -434,7 +477,7 @@ def propose_journal_entry(c: Ctx, a: dict) -> dict:
     date = closing.posting_date(c.client_id, desired)
     memo = str(a.get("memo") or f"{bill['vendor_name']} {bill['invoice_number']} - {bill.get('description') or ''}").strip(" -")
     if date != desired:
-        memo += f" (invoice dated {desired}; that period is closed)"
+        memo += f" (invoice dated {nice_date(desired)}; that period is closed)"
     entry = accounting.create_entry(
         c.client_id, date, memo,
         [{"account_code": account["code"], "debit": amount, "credit": 0, "memo": bill.get("description")},
@@ -494,14 +537,16 @@ def review_proposal(c: Ctx, a: dict) -> dict:
         accounting.post_entry(entry["id"], approved_by=f"Policy {g['auto_policy']} ({rule['id']} v{rule.get('version', 1)})")
         learning.bump_applied(rule["id"])
         engine.set_task(c.workflow_id, "review", "validated", f"Auto-validated under {rule['id']}")
-        _client_status(c, f"Booked {bill['vendor_name']} {money(amount)} to {account['name']} under your approved rules")
+        _client_status(c, f"Booked {bill['vendor_name']} {money(amount)} to {account['name']} under approved rule {rule['id']}",
+                       f"Booked {bill['vendor_name']} {money(amount)} to {account['name']} under your approved rules")
         engine.advance(c.workflow_id, "authorize", summary=f"Auto-validated under {rule['id']} ({g['auto_policy']})")
         return {"class": "A", "posted": True, "rule": rule["id"],
                 "_guardrail": {"klass": "A", "reason": g["reasons"][0]["text"]},
                 "_event": {"kind": "guardrail", "verdict": "A", "title": f"Validated automatically under {rule['id']}",
                            "detail": g["reasons"][0]["text"], "evidence_refs": [entry["id"], rule["id"]]}}
 
-    reasons = "; ".join(r["text"] for r in g["reasons"])
+    reasons = "; ".join(r["text"] for r in g["reasons"])  # the package lists them (the portal splits on "; ")
+    said = " ".join(r["text"] for r in g["reasons"])  # prose: each reason is already a sentence
     if recommended:
         recommendation = (f"The Controller bot recommends {recommended['code']} {recommended['name']} instead of "
                           f"{account['code']} {account['name']}. " + " ".join(findings))
@@ -513,11 +558,12 @@ def review_proposal(c: Ctx, a: dict) -> dict:
                   f"the balance sheet as equipment and costs about {money(amount / 60)} a month in depreciation over 5 years.")
     else:
         impact = (f"Books {money(amount)} to {account['code']} {account['name']} and adds {money(amount)} to accounts payable "
-                  f"until the bill is paid (due {bill['due_date']}).")
+                  f"until the bill is paid (due {nice_date(bill['due_date'])}).")
     history = accounting.vendor_history(c.client_id, bill["vendor_name"])
     evidence = [
         {"type": "journal_entry", "id": entry["id"], "label": f"Proposed entry {entry['id']}", "detail": _line_text(entry["lines"])},
-        {"type": "bill", "id": bill["id"], "label": f"{bill['vendor_name']} {bill['invoice_number']}", "detail": f"{money(amount)} due {bill['due_date']}"},
+        {"type": "bill", "id": bill["id"], "label": f"{bill['vendor_name']} {bill['invoice_number']}",
+         "detail": f"{money(amount)} due {nice_date(bill['due_date'])}"},
         {"type": "note", "id": None, "label": "Accounting bot rationale", "detail": str((c.ctx.get("classify") or {}).get("rationale") or "")},
         {"type": "vendor", "id": (vendor or {}).get("id"), "label": "Vendor history",
          "detail": (f"{history.get('count', 0)} past bills, usually {history.get('top_account') or 'n/a'}, average {money(history.get('avg_amount') or 0)}"
@@ -539,24 +585,26 @@ def review_proposal(c: Ctx, a: dict) -> dict:
                  "account_code": account["code"], "recommended_account": recommended["code"] if recommended else None,
                  "alternatives": [str(x) for x in (a.get("alternatives") or [])][:4]},
         requested_by="controller", amount=amount, due_date=bill.get("due_date"), log=False)
-    engine.wait_for(c.workflow_id, "employee", summary="Flagged for the controller's judgment: " + reasons)
+    engine.wait_for(c.workflow_id, "employee", summary="Flagged for the controller's judgment: " + said)
     store.update("bills", bill["id"], status="in_review")
     if doc:
         store.update("documents", doc["id"], status="needs_review")
-    _client_status(c, f"Your controller is reviewing how to book the {bill['vendor_name']} invoice")
+    _client_status(c, f"Waiting on {_controller_name(c.client_id)} to review how to book the {bill['vendor_name']} invoice",
+                   f"Your controller is reviewing how to book the {bill['vendor_name']} invoice")
     return {"class": "B", "posted": False, "reasons": g["reasons"],
             "instruction": "An employee decision package was opened. Stop.",
-            "_guardrail": {"klass": "B", "reason": reasons},
+            "_guardrail": {"klass": "B", "reason": said},
             "_event": {"kind": "guardrail", "verdict": "B", "title": "Flagged for employee review",
-                       "detail": reasons + (f" Recommends {recommended['code']} {recommended['name']}." if recommended else ""),
+                       "detail": said + (f" Recommends {recommended['code']} {recommended['name']}." if recommended else ""),
                        "evidence_refs": [entry["id"]]}}
 
 
 # ═════════════════════════ Cash & billing ═════════════════════════
 @register("prepare_payment", group="Cash & billing", bots=["cash_operations"], guardrail="D if bank details are new or changed",
           description="Prepare (never send) the payment for this bill: payee, amount and verified bank account, pay date, "
-                      "method. Blocks if the bank details are new, changed or unverified.",
-          properties={"pay_date": {"type": "string", "description": "YYYY-MM-DD (default: the due date)"},
+                      "method. Payments are simulated and settle as soon as the client authorizes, so the pay date is "
+                      "today. Blocks if the bank details are new, changed or unverified.",
+          properties={"pay_date": {"type": "string", "description": "Ignored: the simulated payment pays today"},
                       "method": {"type": "string", "enum": ["ach", "check"]}, "memo": S})
 def prepare_payment(c: Ctx, a: dict) -> dict:
     bill, entry = _bill(c), _entry(c)
@@ -568,12 +616,9 @@ def prepare_payment(c: Ctx, a: dict) -> dict:
     if blocked:
         return blocked
     vendor = _vendor(bill)
-    today = _today()
-    pay_date = _date(a.get("pay_date"), bill["due_date"])
-    if pay_date < today:
-        pay_date = today
-    if pay_date > bill["due_date"] >= today:
-        pay_date = bill["due_date"]
+    # The simulated settlement moves the money as soon as the client authorizes, so the date the client approves is
+    # the day it is paid: the authorization, the payment entry and the paid date all say the same day.
+    pay_date = _today()
     payment = {
         "bill_id": bill["id"], "payee": bill["vendor_name"], "vendor_id": (vendor or {}).get("id"),
         "amount": float(bill["amount"]), "bank_last4": str((vendor or {}).get("bank_last4") or bill.get("remit_bank_last4") or ""),
@@ -582,10 +627,16 @@ def prepare_payment(c: Ctx, a: dict) -> dict:
     }
     store.update("bills", bill["id"], action_hash=stable_hash(payment), payment_method=payment["method"])
     engine.set_context(c.workflow_id, payment=payment)
-    return {"payment": payment, "cash_balance": _cash(c.client_id), "next": "Call request_client_authorization.",
-            "_event": {"title": f"Prepared payment: {money(payment['amount'])} to {payment['payee']}",
-                       "detail": f"{payment['method'].upper()} to the verified account ending {payment['bank_last4']} on {pay_date}, from {payment['from_account']}.",
-                       "evidence_refs": [bill["id"]]}}
+    out = {"payment": payment, "cash_balance": _cash(c.client_id), "next": "Call request_client_authorization.",
+           "_event": {"title": f"Prepared payment: {money(payment['amount'])} to {payment['payee']}",
+                      "detail": f"{payment['method'].upper()} to the verified account ending {payment['bank_last4']}, paying "
+                                f"{nice_date(pay_date)} (due {nice_date(bill['due_date'])}), from {payment['from_account']}.",
+                      "evidence_refs": [bill["id"]]}}
+    asked = _date(a.get("pay_date"), pay_date) if a.get("pay_date") else pay_date
+    if asked != pay_date:
+        out["note"] = (f"The pay date is {nice_date(pay_date)}, not {nice_date(asked)}: the simulated payment settles as "
+                       "soon as the client authorizes.")
+    return out
 
 
 @register("request_client_authorization", group="Cash & billing", bots=["cash_operations"], guardrail="C",
@@ -610,14 +661,15 @@ def request_client_authorization(c: Ctx, a: dict) -> dict:
     else:
         checked = f"Checked by the Controller bot and validated under your approved rules ({ctx.get('applied_rule_id') or 'policy'})."
     evidence = [
-        {"type": "bill", "id": bill["id"], "label": f"{bill['vendor_name']} invoice {bill['invoice_number']}", "detail": f"{money(payment['amount'])} due {bill['due_date']}"},
+        {"type": "bill", "id": bill["id"], "label": f"{bill['vendor_name']} invoice {bill['invoice_number']}",
+         "detail": f"{money(payment['amount'])} due {nice_date(bill['due_date'])}"},
         {"type": "journal_entry", "id": (entry or {}).get("id"), "label": "How we booked it", "detail": _booked_as(account)},
         {"type": "note", "id": None, "label": "Who checked this", "detail": checked},
     ]
     if doc:
         evidence.insert(0, {"type": "document", "id": doc["id"], "label": doc["filename"], "detail": "The invoice you uploaded"})
-    impact = (f"{money(payment['amount'])} leaves {payment['from_account']} on {payment['pay_date']}. "
-              f"Cash goes from {money(cash)} to {money(after)}.")
+    impact = (f"{money(payment['amount'])} leaves {payment['from_account']} on {nice_date(payment['pay_date'])}, as soon as "
+              f"the payment is authorized (simulated). Cash goes from {money(cash)} to {money(after)}.")
     if after < 0:
         impact += " Warning: this would overdraw the account."
     summary = str(a.get("message") or "").strip() or (
@@ -628,15 +680,18 @@ def request_client_authorization(c: Ctx, a: dict) -> dict:
         recommendation=checked, impact=impact, policy=guardrails.ref("POL-C1"), evidence=evidence,
         action_type="execute_payment",
         action_description=(f"Pay {payment['payee']} {money(payment['amount'])} by {payment['method'].upper()} to the account "
-                            f"ending {payment['bank_last4']} on {payment['pay_date']}"),
+                            f"ending {payment['bank_last4']} on {nice_date(payment['pay_date'])}"),
         payload={**payment, "document_id": (doc or {}).get("id"), "entry_id": (entry or {}).get("id")},
         requested_by="cash_operations", amount=payment["amount"], due_date=bill.get("due_date"), log=False)
     engine.wait_for(c.workflow_id, "client", summary=f"Waiting for the client to authorize {money(payment['amount'])}")
     store.update("bills", bill["id"], status="awaiting_authorization")
+    if doc:
+        store.update("documents", doc["id"], status="awaiting_authorization")  # contract C1: the client's move
     return {"requested": True, "instruction": "The client must authorize. Stop.",
             "_guardrail": {"klass": "C", "reason": "Every payment needs the client's authorization (POL-C1)."},
             "_event": {"kind": "approval", "verdict": "C", "client_visible": True,
-                       "title": f"Payment ready for your authorization: {money(payment['amount'])} to {payment['payee']}",
+                       "title": f"Asked {_owner(c.client_id)} to authorize {money(payment['amount'])} to {payment['payee']}",
+                       "client_title": f"Payment ready for your authorization: {money(payment['amount'])} to {payment['payee']}",
                        "detail": impact, "evidence_refs": [bill["id"]]}}
 
 
@@ -681,16 +736,19 @@ def execute_payment(c: Ctx, a: dict) -> dict:
         "status": "matched", "matched_entry_id": pay["id"], "suggested_account": None, "explanation": None,
         "source": "simulated_payment",
     })
-    store.update("bills", bill["id"], status="paid", paid_at=now_iso(), payment_ref=reference, payment_entry_id=pay["id"])
+    paid_at = now_iso()
+    if paid_at[:10] != today:  # the period is locked: the payment posts on the next open day, and is dated that day
+        paid_at = today + paid_at[10:]
+    store.update("bills", bill["id"], status="paid", paid_at=paid_at, payment_ref=reference, payment_entry_id=pay["id"])
     if doc:
-        store.update("documents", doc["id"], status="processed")
+        store.update("documents", doc["id"], status="paid")  # contract C1
     engine.set_task(c.workflow_id, "authorize", "executed", f"Paid {money(amount)} ({reference})")
     engine.set_context(c.workflow_id, payment_ref=reference, payment_entry_id=pay["id"])
     engine.advance(c.workflow_id, "sync", summary=f"Paid {money(amount)} to {payment['payee']} - {reference} (simulated)")
     return {"paid": True, "payment_reference": reference, "entry_id": pay["id"], "simulated": True,
             "_event": {"kind": "payment", "client_visible": True,
                        "title": f"Paid {payment['payee']} {money(amount)} ({reference})",
-                       "detail": f"Authorized by {approval.get('decided_by')}. Simulated settlement - no real money moved.",
+                       "detail": f"Paid {nice_date(today)} as authorized. Simulated settlement - no real money moved.",
                        "evidence_refs": [bill["id"], pay["id"], approval["id"]]}}
 
 
@@ -714,8 +772,10 @@ def send_client_update(c: Ctx, a: dict) -> dict:
         comms.post_message(c.client_id, "bot", "client_relations", body, kind="summary", workflow_id=c.workflow_id)
         engine.set_context(c.workflow_id, client_update_sent=True)
         engine.advance(c.workflow_id, "learn", summary=f"{period_label(c.ctx['period'])} package and summary sent to the client")
+        label = period_label(c.ctx["period"])
         return {"sent": True, "_event": {"kind": "message", "client_visible": True,
-                                         "title": f"Your {period_label(c.ctx['period'])} summary is ready", "detail": body[:240]}}
+                                         "title": f"Sent {_owner(c.client_id)} the {label} summary",
+                                         "client_title": f"Your {label} summary is ready", "detail": body[:240]}}
     comms.post_message(c.client_id, "bot", "client_relations", body, kind="status", workflow_id=c.workflow_id)
     engine.set_context(c.workflow_id, client_update_sent=True)
     engine.advance(c.workflow_id, "learn", summary="Client notified; both dashboards and the audit trail are in sync")
@@ -743,19 +803,32 @@ def book_meeting(c: Ctx, a: dict) -> dict:  # pragma: no cover - reached through
     return {"meeting": comms.meeting_out(row)}
 
 
-@register("escalate", group="Communications", bots=["chief_of_staff", "controller"], guardrail="D",
-          description="Stop and hand the workflow to a human: what failed, the exact error and the one question they must answer.",
+@register("escalate", group="Communications", bots=ALL_BOTS, guardrail="D",
+          description="Stop the line: hand the workflow to an employee with what is wrong, the exact error and the one "
+                      "question they must answer. Any bot may call it at any stage; no bot can clear it. If the workflow "
+                      "already waits on an employee, nothing more happens.",
           properties={"reason": S, "question": S}, required=["reason"])
 def escalate(c: Ctx, a: dict) -> dict:
+    reason = str(a["reason"]).strip()
+    detail = reason + (f" Question: {a['question']}" if a.get("question") else "")
+    if c.wf.get("status") == "awaiting_client":
+        # the bot's stop wins over the client's open to-do: withdraw it, so an answer cannot restart the bots
+        for approval in store.find("approvals", workflow_id=c.workflow_id, status="pending"):
+            store.update("approvals", approval["id"], status="superseded", decided_at=now_iso(),
+                         decision_note=f"Withdrawn: {bots.bot_name(c.bot)} stopped the workflow for an employee")
     blocked = _bank_block(c) if c.type == AP else None
     if blocked:
         return blocked
-    reason = str(a["reason"]).strip()
     engine.block(c.workflow_id, reason)
+    bill, doc = _bill(c), _doc(c)
+    if bill and bill.get("status") == "awaiting_authorization":
+        store.update("bills", bill["id"], status="blocked")
+    if doc and doc.get("status") in ("received", "extracting", "extracted", "awaiting_authorization"):
+        store.update("documents", doc["id"], status="blocked")  # held for the firm, no longer the client's move
     return {"escalated": True, "instruction": "Stop. An employee will decide how to proceed.",
             "_guardrail": {"klass": "D", "reason": reason},
-            "_event": {"kind": "guardrail", "verdict": "D", "title": "Escalated to a human",
-                       "detail": reason + (f" Question: {a['question']}" if a.get("question") else "")}}
+            "_event": {"kind": "guardrail", "verdict": "D", "title": f"{bots.bot_name(c.bot)} stopped the workflow for an employee",
+                       "detail": detail}}
 
 
 # ═════════════════════════ Workflow ═════════════════════════
@@ -789,14 +862,22 @@ def _finish_reconcile(c: Ctx, summary: str | None = None) -> bool:
     if c.type != CLOSE or c.stage != "reconcile" or _reconcile_unhandled(c):
         return False
     ctx = c.ctx
-    pending = [i for i in ctx.get("explain_approval_ids") or [] if (store.get("approvals", i) or {}).get("status") == "pending"]
+    asked = ctx.get("explain_approval_ids") or []
+    pending = [i for i in asked if (store.get("approvals", i) or {}).get("status") == "pending"]
+    answered = [i for i in asked if (store.get("approvals", i) or {}).get("status") in ("approved", "rejected")]
     rec = closing.reconciliation(c.client_id, ctx["period"], closing.pending_entries(c.wf))
     closing.update_close(ctx["close_id"], reconciliation=rec)
     text = summary or (f"{rec['matched']} matched, {rec['auto_categorized']} auto-categorized under rules, "
-                       f"{len(pending)} sent to the client")
+                       f"{len(asked)} sent to the client")
     if pending:
         engine.advance(c.workflow_id, "explain", summary=text)
         engine.wait_for(c.workflow_id, "client", summary=f"Waiting for the client to explain {plural(len(pending), 'transaction')}")
+    elif answered:
+        # the client answered while the bank was still being reconciled: nothing to wait for, go on to the adjustments
+        done = f"The client answered {plural(len(answered), 'question')} during the reconciliation"
+        engine.set_step(c.workflow_id, "explain", "done", summary=done)
+        engine.set_task(c.workflow_id, "explain", "completed", done)
+        engine.advance(c.workflow_id, "adjust", summary=text)
     else:
         engine.set_step(c.workflow_id, "explain", "skipped", summary="No client input needed")
         engine.set_task(c.workflow_id, "explain", "completed", "Skipped - no client input needed")
@@ -886,8 +967,34 @@ def submit_result(c: Ctx, a: dict) -> dict:
     return out
 
 
+def _next_owners(wf: dict) -> list[str]:
+    """The bots a stage may be handed on to: whoever owns the next stage a bot works on (step overrides and the close's
+    two-part publish included). A close's reconcile may also go straight to Accounting when nothing needs explaining."""
+    order = [*engine.step_keys(wf), "wrapup"]
+    stage = wf.get("stage")
+    if stage not in order:
+        return []
+    owners: list[str] = []
+    for nxt in order[order.index(stage) + 1:]:
+        owner = engine.acting_bot({**wf, "stage": nxt})
+        if owner:
+            owners.append(owner)
+            if not (wf["type"] == CLOSE and nxt == "explain"):
+                break
+    return list(dict.fromkeys(owners))
+
+
+def _stage_finishers(wf: dict, bot: str) -> list[str]:
+    """The tools that do this stage's work (what to call instead of a handoff that cannot complete it)."""
+    from .tools import GENERIC_STAGE_TOOLS, stage_tool_names
+
+    return [n for n in stage_tool_names(wf, bot) if n not in GENERIC_STAGE_TOOLS]
+
+
 @register("handoff", group="Workflow & learning", bots=ALL_BOTS, guardrail="A",
-          description="Structured handoff to another bot: one imperative sentence plus the ids to work on.",
+          description="Structured handoff to the bot that owns the next stage: one imperative sentence plus the ids to "
+                      "work on. A stage's final tool already moves the workflow on, so after it no handoff is needed. "
+                      "To stop the work because something is wrong, call escalate instead.",
           properties={"to_bot": {"type": "string", "enum": ALL_BOTS}, "summary": S}, required=["to_bot", "summary"])
 def handoff(c: Ctx, a: dict) -> dict:
     to_bot = str(a["to_bot"])
@@ -907,12 +1014,27 @@ def handoff(c: Ctx, a: dict) -> dict:
         engine.resume(c.workflow_id, stage="adjust", instruction=summary)
         return {"returned_to": "accounting",
                 "_event": {"kind": "handoff", "to_bot": "accounting", "title": "Controller returned the close to Accounting", "detail": summary}}
+    if c.type == CLOSE and stage == "publish" and to_bot == "client_relations" and not ((_close(c) or {}).get("status") == "closed"):
+        raise ToolError("Call publish_close_package first. Client Relations takes over by itself once the package is "
+                        "published; no handoff is needed.")
+    owners = _next_owners(c.wf)
+    if not owners:
+        raise ToolError(f"{bots.bot_name(c.bot)} cannot hand {stage} on: it is the last step. Call complete_workflow, or "
+                        "escalate with the reason if the work must stop.")
+    if to_bot not in owners:
+        raise ToolError(f"{bots.bot_name(c.bot)} can only hand {stage} on to {bots.bot_name(owners[0])}. If something is "
+                        "wrong and the work must stop, call escalate with the reason.")
     try:
         _complete_stage(c, summary)
         return {"handed_off": True, "_event": False}
     except ToolError:
         engine.set_context(c.workflow_id, handoff_note=summary)
-        return {"noted": True, "info": "Note saved; it is attached when this stage completes.", "_event": False}
+        todo = _stage_finishers(c.wf, c.bot)
+        return {"noted": True, "stage_complete": False,
+                "info": (f"Note saved for {bots.bot_name(to_bot)}. Stage {stage} is not complete yet"
+                         + (f": finish it with {', '.join(todo)}" if todo else "") + ". The workflow moves on by itself "
+                         "when the stage is done; if the work must stop, call escalate with the reason."),
+                "_event": False}
 
 
 @register("complete_workflow", group="Workflow & learning", bots=["chief_of_staff"], guardrail="A",
@@ -1143,7 +1265,8 @@ def categorize_transaction(c: Ctx, a: dict) -> dict:
     dup = closing.find_duplicate(txn)
     if dup:
         closing.add_exception(ctx["close_id"], kind="duplicate", title=f"Possible duplicate charge: {txn['description']}",
-                              detail=f"{txn['id']} on {txn['date']} matches {dup['id']} on {dup['date']} for the same amount.",
+                              detail=(f"{txn['id']} on {nice_date(txn['date'])} matches {dup['id']} on "
+                                      f"{nice_date(dup['date'])} for the same amount."),
                               amount=value, ref_id=txn["id"])
     if g["klass"] == "A":
         entry = accounting.create_entry(c.client_id, str(txn["date"]), memo, lines, status="posted", source_type="bank_txn",
@@ -1191,29 +1314,30 @@ def request_explanation(c: Ctx, a: dict) -> dict:
             return {"already_requested": True, "approval_id": approval_id, "status": approval.get("status"), "_event": False}
     if txn.get("status") not in ("unmatched", "needs_explanation") or closing.entry_for_txn(txn["id"]):
         raise ToolError(f"{txn['id']} does not need an explanation.")
+    amount = float(txn["amount"])
     options = []
     for i, opt in enumerate(a.get("options") or []):
         if not isinstance(opt, dict) or not str(opt.get("label") or "").strip():
             continue
-        code = None
-        if opt.get("account_code"):
-            try:
-                code = _acct(opt["account_code"])["code"]
-            except ToolError:
-                code = None
-        options.append({"id": f"opt{i + 1}", "label": str(opt["label"]).strip()[:80], "account_code": code})
-    options = options[:4] or [{"id": f"opt{i + 1}", "label": label, "account_code": code} for i, (label, code) in enumerate(DEFAULT_OPTIONS)]
+        label = str(opt["label"]).strip()[:80]
+        account = _explanation_account(opt["account_code"], label, amount) if opt.get("account_code") not in (None, "") else None
+        options.append({"id": f"opt{i + 1}", "label": label, "account_code": account["code"] if account else None,
+                        "account_name": account["name"] if account else None})
+    options = options[:4] or [{"id": f"opt{i + 1}", "label": label, "account_code": code,
+                               "account_name": accounting.account(code)["name"]}
+                              for i, (label, code) in enumerate(DEFAULT_OPTIONS)]
     if not any("else" in o["label"].lower() for o in options):
-        options.append({"id": "other", "label": "Something else", "account_code": None})
-    amount = float(txn["amount"])
+        options.append({"id": "other", "label": "Something else", "account_code": None, "account_name": None})
+    what = "payment" if amount < 0 else "deposit"
     approval = engine.create_approval(
         wf=c.wf, client_id=c.client_id, kind="transaction_explanation", audience="client", klass="C",
-        title=f"What was this {money(abs(amount))} {'payment' if amount < 0 else 'deposit'} on {txn['date']}?",
+        title=f"What was this {money(abs(amount))} {what} on {nice_date(txn['date'])}?",
         summary=str(a["question"]).strip()[:500],
         recommendation="We do not guess. Your answer decides how this is booked, and the Learning bot will remember it.",
         impact=f"{period_label(ctx['period'])} cannot be closed until this {money(abs(amount))} is identified.",
-        policy=guardrails.ref("POL-B2"),
-        evidence=[{"type": "bank_txn", "id": txn["id"], "label": txn["description"], "detail": f"{txn['date']} - {money(amount)} - {txn.get('account') or ''}"}],
+        policy=guardrails.ref("POL-C3"),  # class C client input (information, not an authorization)
+        evidence=[{"type": "bank_txn", "id": txn["id"], "label": txn["description"],
+                   "detail": f"{nice_date(txn['date'])} - {money(amount)} - {txn.get('account') or ''}"}],
         action_type="explain_transaction", action_description=f"Identify {txn['description']} ({money(amount)})",
         payload={"txn_id": txn["id"], "date": txn["date"], "description": txn["description"], "amount": amount},
         requested_by=c.bot, amount=abs(amount), options=options, log=False)
@@ -1223,11 +1347,31 @@ def request_explanation(c: Ctx, a: dict) -> dict:
                           detail="No approved rule or history matches. The client was asked.", amount=abs(amount), ref_id=txn["id"])
     out = {"requested": True, "approval_id": approval["id"],
            "_guardrail": {"klass": "C", "reason": "Only the client knows what this was."},
-           "_event": {"kind": "approval", "verdict": "C", "client_visible": True,
-                      "title": f"We need your help identifying a {money(abs(amount))} transaction",
-                      "detail": f"{txn['date']} - {txn['description']}", "evidence_refs": [txn["id"]]}}
+           "_event": {"kind": "approval", "verdict": "C", "client_visible": True, "waiting_on": "client",
+                      "title": f"Asked {_owner(c.client_id)} to identify a {money(abs(amount))} {what} on {nice_date(txn['date'])}",
+                      "client_title": f"We need your help identifying a {money(abs(amount))} {what}",
+                      "detail": f"{nice_date(txn['date'])} - {txn['description']}", "evidence_refs": [txn["id"]]}}
     _finish_reconcile(c)
     return out
+
+
+# Accounts that can never be what a bank line "was": cash itself, the receivable and payable control accounts,
+# accumulated depreciation and retained earnings.
+NOT_AN_EXPLANATION = {"1000", "1100", "2000", "1590", "3100"}
+
+
+def _explanation_account(code, label: str, amount: float) -> dict:
+    """An answer option's account must exist and be one a bank line can be booked to (revenue only for deposits)."""
+    try:
+        account = _acct(code)
+    except ToolError:
+        raise ToolError(f"Option '{label}': {code} is not in the chart of accounts. Use a code from chart_of_accounts.")
+    allowed = {"expense", "cogs", "asset", "liability", "equity"} | ({"revenue"} if amount > 0 else set())
+    if str(account["code"]) in NOT_AN_EXPLANATION or account["type"] not in allowed:
+        kinds = "an expense, asset, liability or equity account" + (" (or revenue for a deposit)" if amount > 0 else "")
+        raise ToolError(f"Option '{label}' is mapped to {account['code']} {account['name']}, which cannot explain this "
+                        f"{'payment' if amount < 0 else 'deposit'}. Map it to {kinds} that matches the label.")
+    return account
 
 
 @register("propose_adjusting_entry", group="Accounting & reports", bots=["accounting"], guardrail="B - reviewed at sign-off",
@@ -1406,16 +1550,21 @@ def publish_close_package(c: Ctx, a: dict) -> dict:
     for e in exceptions:
         if e["kind"] == "explanation" and e["status"] == "open":
             e.update(status="resolved", resolution=e.get("resolution") or "Categorized and signed off")
+        elif e["kind"] == "duplicate" and e["status"] == "open":
+            # a warning the controller signed past: it is settled by the sign-off, with the follow-up on record
+            e.update(status="resolved", resolution=f"Signed off by {signer}; dispute the charge with the vendor.")
     closing.update_close(close["id"], status="closed", package=closing.build_package(c.client_id, period), reconciliation=rec,
                          commentary=commentary, exceptions=exceptions, published_at=now_iso(), signed_off_by=signer,
                          signed_off_at=approval.get("decided_at"))
-    engine.set_context(c.workflow_id, pending_entry_ids=[], published=True)
+    # the Controller's part of the stage is done: a closing handoff note from it is accepted as a note
+    engine.set_context(c.workflow_id, pending_entry_ids=[], published=True, last_bot=c.bot)
     label = period_label(period)
-    log_event(workflow_id=c.workflow_id, client_id=c.client_id, actor_type="bot", actor="controller", kind="handoff",
-              title="Controller handed off to Client Relations", to_bot="client_relations",
+    log_event(workflow_id=c.workflow_id, client_id=c.client_id, actor_type="bot", actor=c.bot, kind="handoff",
+              title=engine.handoff_title(CLOSE, c.bot, "client_relations", "publish"), to_bot="client_relations",
               detail=f"{label} is closed and locked. Send the client the summary.", evidence_refs=[close["id"]])
     return {"closed": True, "period": period, "entries_posted": len(pending), "reconciliation_difference": rec["difference"],
             "commentary": commentary, "next": "Client Relations sends the client summary.",
-            "_event": {"kind": "status", "client_visible": True, "title": f"Your {label} books are closed",
+            "_event": {"kind": "status", "client_visible": True, "title": f"Closed and locked the {label} books",
+                       "client_title": f"Your {label} books are closed",
                        "detail": f"{len(pending)} entries posted, period locked, signed off by {signer}.",
                        "evidence_refs": [close["id"]]}}

@@ -7,9 +7,50 @@ import json
 from datetime import date, datetime, timedelta
 
 
+# ───────────────────────── the demo clock ─────────────────────────
+def demo_date() -> date | None:
+    """settings.demo_today as a date (the pinned demo day), or None when it is not set to a valid date."""
+    from .config import settings  # late import: config must not depend on util
+
+    raw = str(settings.get("demo_today") or "").strip()
+    try:
+        return date.fromisoformat(raw[:10]) if raw else None
+    except ValueError:
+        return None
+
+
+def now() -> datetime:
+    """The app's clock: the demo day (settings.demo_today) plus the real local time of day.
+
+    Every timestamp, 'today', age and relative time uses it, so new records land on the day the portals show.
+    Without a demo day it is the real clock. (Internal timers such as native leases keep the real clock.)
+    """
+    real = datetime.now().astimezone()
+    day = demo_date()
+    if day is None or day == real.date():
+        return real
+    return datetime.combine(day, real.time().replace(tzinfo=None)).astimezone()
+
+
 def now_iso() -> str:
-    """Local ISO timestamp with offset, second precision."""
-    return datetime.now().astimezone().isoformat(timespec="seconds")
+    """Local ISO timestamp with offset, second precision (demo clock)."""
+    return now().isoformat(timespec="seconds")
+
+
+def today() -> str:
+    """The demo clock's date, YYYY-MM-DD."""
+    return now().date().isoformat()
+
+
+def nice_date(value) -> str:
+    """'2026-12-13' -> 'Dec 13' ('Jan 5, 2027' outside the demo year): dates people read are written out, never ISO."""
+    try:
+        day = date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return str(value or "")
+    year = (demo_date() or datetime.now().date()).year
+    text = f"{calendar.month_abbr[day.month]} {day.day}"
+    return text if day.year == year else f"{text}, {day.year}"
 
 
 def r2(x) -> float:

@@ -35,11 +35,17 @@ def make_token(user_id: str) -> str:
     return f"{payload}.{_sign(payload)}"
 
 
+def _same(given: str, expected: str) -> bool:
+    """Constant-time comparison of a presented secret. Bytes, so a token with non-ASCII characters is simply wrong
+    (401) instead of raising."""
+    return hmac.compare_digest(given.encode("utf-8", "surrogatepass"), expected.encode("utf-8", "surrogatepass"))
+
+
 def read_token(token: str | None) -> dict | None:
     if not token or "." not in token:
         return None
     payload, _, sig = token.partition(".")
-    if not hmac.compare_digest(sig, _sign(payload)):
+    if not _same(sig, _sign(payload)):
         return None
     try:
         data = json.loads(_unb64(payload))
@@ -79,9 +85,9 @@ def employee_user(request: Request) -> dict:
 def bot_caller(request: Request) -> str:
     """Bot-facing endpoints: the Grok Bot token, or the in-app routine runner key."""
     token = _bearer(request) or ""
-    if token and hmac.compare_digest(token, str(settings.bot_api_token)):
+    if token and _same(token, str(settings.bot_api_token)):
         return "native"
-    if token and hmac.compare_digest(token, str(settings.local_routine_key)):
+    if token and _same(token, str(settings.local_routine_key)):
         return "local"
     raise HTTPException(status_code=401, detail="Bot token required (Authorization: Bearer <ARBOR_BOT_TOKEN>)")
 

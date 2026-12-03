@@ -91,6 +91,7 @@ def txn_out(row: dict | None) -> dict | None:
 
 def workflow_out(row: dict) -> dict:
     steps = row.get("steps") or []
+    overrides = (row.get("context") or {}).get("step_overrides") or {}
     done = sum(1 for s in steps if s.get("status") in ("done", "skipped"))
     status = row.get("status") or "queued"
     stage = row.get("stage") or ""
@@ -109,7 +110,7 @@ def workflow_out(row: dict) -> dict:
         "title": row.get("title") or "", "status": status, "status_label": WF_STATUS_LABELS.get(status, status),
         "stage": stage, "stage_label": stage_label,
         "steps": [{
-            "key": s["key"], "label": s["label"], "actor": s["actor"], "status": s.get("status") or "pending",
+            "key": s["key"], "label": s["label"], "actor": overrides.get(s["key"], s["actor"]), "status": s.get("status") or "pending",
             "started_at": s.get("started_at"), "finished_at": s.get("finished_at"), "summary": s.get("summary"),
             "waiting_on": s.get("waiting_on"),
         } for s in steps],
@@ -125,6 +126,9 @@ def workflow_out(row: dict) -> dict:
 def task_out(row: dict | None) -> dict | None:
     if not row:
         return None
+    from .tools import eligible_bots  # late import: tools imports this module
+
+    wf = store.get("workflows", row.get("workflow_id")) or {}
     return {
         "id": row["id"], "workflow_id": row.get("workflow_id"), "client_id": row.get("client_id"),
         "client_name": client_name(row.get("client_id")), "bot": row.get("bot"), "stage": row.get("stage") or "",
@@ -133,17 +137,26 @@ def task_out(row: dict | None) -> dict | None:
         "lease_expires_at": row.get("lease_expires_at"), "created_at": row.get("created_at"),
         "updated_at": row.get("updated_at"), "result_summary": row.get("result_summary"),
         "instruction": row.get("instruction"),
+        # Redirect > Reassign (contract C6): the bots that hold every tool this step needs
+        "eligible_bots": eligible_bots(wf["type"], row.get("stage") or "") if wf.get("type") else [],
     }
 
 
-def event_out(row: dict) -> dict:
+def event_out(row: dict, audience: str = "employee") -> dict:
+    """One audit-trail row. Employee endpoints get the firm's voice in `title`; client endpoints (audience="client")
+    get the client's voice there when the event has one, so client code keeps reading `title` (contract C2)."""
+    client_title = row.get("client_title") or None
+    title = row.get("title") or ""
+    if audience == "client" and client_title:
+        title = client_title
     return {
         "id": row["id"], "ts": row.get("ts"), "workflow_id": row.get("workflow_id"), "client_id": row.get("client_id"),
         "client_name": client_name(row.get("client_id")) or None, "actor_type": row.get("actor_type") or "system",
         "actor": row.get("actor") or "system", "actor_label": bots.actor_label(row.get("actor")),
-        "kind": row.get("kind") or "system", "title": row.get("title") or "", "detail": row.get("detail") or "",
-        "to_bot": row.get("to_bot"), "tool": row.get("tool"), "verdict": row.get("verdict"),
+        "kind": row.get("kind") or "system", "title": title, "client_title": client_title,
+        "detail": row.get("detail") or "", "to_bot": row.get("to_bot"), "tool": row.get("tool"), "verdict": row.get("verdict"),
         "evidence_refs": row.get("evidence_refs") or [], "client_visible": bool(row.get("client_visible")),
+        "waiting_on": row.get("waiting_on") or None,
     }
 
 

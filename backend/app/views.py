@@ -1,7 +1,7 @@
 """Composite read models for the two portals (exact shapes from frontend/src/lib/types.ts)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from . import accounting, bots, comms, engine, grok, learning
 from .config import DRIVER_LABELS, ROUTINES, WORKBOOK_PATH, ai_mode_label, settings
@@ -9,30 +9,52 @@ from .documents import doc_out
 from .out import (approval_out, business_change_out, client_name, client_out, close_out, connection_out, event_out,
                   firm_invoice_out, memory_out, rule_out, task_out, txn_out, user_out, vendor_out, webhook_out, workflow_out)
 from .store import store
-from .util import money, now_iso, parse_date, period_label, plural
+from .util import demo_date, money, now_iso, parse_date, period_label, plural, today as demo_today_iso
 
 _BRIEFING: dict | None = None
 
 
 def ai_mode() -> dict:
+    """The AI mode both portals show. When Grok Bot is the driver but the last webhook to a routine failed, the work is
+    really being run by the in-app runner: `degraded` is true and the label says so."""
     driver = settings.effective_driver()
-    return {"driver": driver, "label": ai_mode_label(driver), "grok_api": settings.grok_configured(),
+    label = ai_mode_label(driver)
+    degraded = driver == "native" and any(
+        (last := last_native_delivery(key)) is not None and not last.get("ok") for key in ROUTINES)
+    if degraded:
+        label = f"Grok Bot unreachable ({'Grok API' if settings.grok_configured() else 'simulation'} running)"
+    return {"driver": driver, "label": label, "degraded": degraded, "grok_api": settings.grok_configured(),
             "native_bot": settings.native_configured(), "model": str(settings.xai_model)}
+
+
+def last_native_delivery(key: str) -> dict | None:
+    """The latest webhook sent to the routine's Grok Bot URL as it is set now (pings included), or None. Deliveries to
+    an earlier URL do not count: after the URL is fixed, its old failures say nothing."""
+    url = settings.routine(key)["url"]
+    if not url:
+        return None
+    target = f"Grok Bot routine ({settings.host_of(url) or url})"
+    rows = [h for h in store.all("webhook_log") if h.get("direction") == "outbound" and h.get("driver") == "native"
+            and h.get("target") == target and _webhook_routine(h) == key]
+    return max(rows, key=lambda h: (h.get("ts") or "", h["id"]), default=None)
 
 
 def meta() -> dict:
     period = str(settings.demo_period)
+    day = demo_date()
     return {
         "firm_name": str(settings.firm_name), "tagline": str(settings.tagline), "today": str(settings.demo_today),
+        # the demo clock (contract C3): the pinned day, and now = that day plus the real local time of day
+        "demo_today": day.isoformat() if day else None, "now": now_iso(),
         "period": period, "period_label": period_label(period), "ai": ai_mode(),
         "demo_users": [user_out(u) for u in store.all("users")], "system_paused": bots.system_paused(),
     }
 
 
-def _events(pred, limit: int) -> list[dict]:
+def _events(pred, limit: int, audience: str = "employee") -> list[dict]:
     rows = [e for e in store.all("events") if pred(e)]
     rows.sort(key=lambda e: (e.get("ts") or "", e["id"]), reverse=True)
-    return [event_out(e) for e in rows[:limit]]
+    return [event_out(e, audience) for e in rows[:limit]]
 
 
 def _cutoff(days: int) -> str:
@@ -72,7 +94,28 @@ def client_todos(client_id: str) -> dict:
 
 
 def client_activity(client_id: str, limit: int = 40) -> list[dict]:
-    return _events(lambda e: e.get("client_id") == client_id and e.get("client_visible"), limit)
+    return _events(lambda e: e.get("client_id") == client_id and e.get("client_visible"), limit, "client")
+
+
+def _held_payment_alert(wf: dict) -> dict:
+    """A bill held for the firm, named so each one can be told apart: '$1,136.50 to Packline Supply Co. is paused for a
+    safety check'. View opens that document (the Documents page opens a workflow id)."""
+    ctx = wf.get("context") or {}
+    bill = store.get("bills", ctx.get("bill_id")) if ctx.get("bill_id") else None
+    doc = store.get("documents", ctx.get("document_id")) if ctx.get("document_id") else None
+    vendor = (bill or {}).get("vendor_name")
+    what = (f"{money(float(bill.get('amount') or 0))} to {vendor}" if bill and vendor
+            else doc["filename"] if doc else "A payment")
+    bank_check = any(a.get("kind") == "bank_change_verification"
+                     for a in store.find("approvals", workflow_id=wf["id"], status="pending"))
+    if bank_check:
+        title = f"{what} is paused for a safety check"
+        detail = f"We are confirming {vendor or 'the vendor'}'s bank details by phone before anything is paid."
+    else:
+        title = f"{what} is on hold"
+        detail = "Your accountant is looking into it. Nothing is paid until it is sorted out."
+    return {"id": f"blocked-{wf['id']}", "severity": "warning", "title": title, "detail": detail,
+            "link": f"/client/documents#{wf['id']}"}
 
 
 def client_alerts(client_id: str, overview: dict, todos: dict) -> list[dict]:
@@ -82,8 +125,9 @@ def client_alerts(client_id: str, overview: dict, todos: dict) -> list[dict]:
         alerts.append({"id": "todo", "severity": "warning", "title": f"{n} item{'s' if n != 1 else ''} need{'s' if n == 1 else ''} you",
                        "detail": todos["pending"][0]["approval"]["title"], "link": "/client/todo"})
     for wf in store.find("workflows", client_id=client_id, status="blocked"):
-        alerts.append({"id": f"blocked-{wf['id']}", "severity": "warning", "title": "A payment is paused for a safety check",
-                       "detail": "We are confirming a vendor's bank details by phone before anything is paid.", "link": "/client/documents"})
+        if wf.get("type") != engine.AP:
+            continue  # a held close is covered by the close alert below
+        alerts.append(_held_payment_alert(wf))
     if overview.get("ap_due_7d", 0) > overview.get("cash", 0) > 0:
         alerts.append({"id": "cash", "severity": "critical", "title": "Bills due this week are more than the cash on hand",
                        "detail": f"{money(overview['ap_due_7d'])} due in 7 days vs {money(overview['cash'])} in the bank.", "link": "/client/finances"})
@@ -139,7 +183,7 @@ def client_workflow_detail(wf: dict) -> dict:
     todos = [todo_item(a) for a in store.find("approvals", workflow_id=wf["id"], audience="client") if a["status"] == "pending"]
     return {
         "workflow": workflow_out(wf),
-        "events": _events(lambda e: e.get("workflow_id") == wf["id"] and e.get("client_visible"), 60),
+        "events": _events(lambda e: e.get("workflow_id") == wf["id"] and e.get("client_visible"), 60, "client"),
         "document": doc_out(doc), "bill": accounting.bill_out(bill) if bill else None, "todos": todos,
     }
 
@@ -186,6 +230,7 @@ def pending_decisions() -> list[dict]:
 
 def _briefing_facts() -> dict:
     decisions = pending_decisions()
+    decided = {d.get("workflow_id") for d in decisions}  # a blocked workflow with a decision is told once, as the decision
     wfs = store.all("workflows")
     clients = store.all("clients")
     period = str(settings.demo_period)
@@ -198,7 +243,7 @@ def _briefing_facts() -> dict:
     return {
         "today": str(settings.demo_today), "decisions": [{"title": d["title"], "client": d["client_name"], "class": d["guardrail_class"]} for d in decisions[:6]],
         "decision_count": len(decisions),
-        "blocked": [w["title"] for w in wfs if w.get("status") in ("blocked", "failed", "paused")],
+        "blocked": [w["title"] for w in wfs if w.get("status") in ("blocked", "failed", "paused") and w["id"] not in decided],
         "waiting_on_clients": sum(1 for w in wfs if w.get("status") == "awaiting_client"),
         "in_flight": sum(1 for w in wfs if w.get("status") in ("running", "queued")),
         "close_not_started": not_started, "period_label": period_label(period),
@@ -265,8 +310,8 @@ def reset_briefing() -> None:
 async def command_center() -> dict:
     wfs = store.all("workflows")
     decisions = pending_decisions()
-    today = datetime.now().astimezone().date().isoformat()
-    touched = {a.get("workflow_id") for a in store.all("approvals") if a.get("audience") == "employee"}
+    today = demo_today_iso()
+    touched ={a.get("workflow_id") for a in store.all("approvals") if a.get("audience") == "employee"}
     metrics = learning.metrics()
     blocked = [w for w in wfs if w.get("status") in ("blocked", "failed", "paused")]
     active = [w for w in wfs if w.get("status") in ("running", "queued", "awaiting_client", "awaiting_employee")]
@@ -302,6 +347,7 @@ def client_360(client_id: str) -> dict:
         "rules": [rule_out(r) for r in store.all("rules") if r.get("client_id") == client_id or r.get("scope") == "firm"],
         "memory": [memory_out(m) for m in recent(store.find("memory", client_id=client_id), "created_at", 50)],
         "messages": [comms.message_out(m) for m in comms.thread(client_id)],
+        "unread_messages": comms.unread_count(client_id, "firm"),
         "activity": _events(lambda e: e.get("client_id") == client_id, 80),
         "bank_txns": [txn_out(t) for t in recent(store.find("bank_txns", client_id=client_id), "date", 120)],
         "close_periods": [close_out(c) for c in recent(store.find("close_periods", client_id=client_id), "period", 12)],
@@ -402,12 +448,13 @@ def integration_status() -> dict:
     routines = []
     for key, label in ROUTINES.items():
         conf = settings.routine(key)
-        last = next((h for h in sorted(store.all("webhook_log"), key=lambda h: (h.get("ts") or "", h["id"]), reverse=True)
-                     if h.get("direction") == "outbound" and h.get("driver") == "native" and _webhook_routine(h) == key), None)
+        last = last_native_delivery(key)
         routines.append({"key": key, "label": label, "webhook_url_set": bool(conf["url"]),
                          "webhook_host": settings.host_of(conf["url"]) if conf["url"] else None, "key_set": bool(conf["secret"]),
                          "last_status": int(last["status_code"]) if last and last.get("status_code") not in (None, "") else None,
-                         "last_at": last.get("ts") if last else None})
+                         "last_at": last.get("ts") if last else None,
+                         # the outcome even when there was no HTTP status (a refused connection): ok, and why not
+                         "last_ok": bool(last.get("ok")) if last else None, "last_detail": (last.get("detail") or None) if last else None})
     token = str(settings.bot_api_token)
     effective = settings.effective_driver()
     base = settings.external_base_url()
@@ -418,6 +465,7 @@ def integration_status() -> dict:
         "grokbot": {"routines": routines, "native_timeout_seconds": int(settings.native_timeout_seconds)},
         "public_base_url": settings.get("public_base_url") or None,
         "bot_token_preview": f"{token[:6]}...{token[-3:]}", "bot_token": token, "mcp_url": f"{base}/mcp",
-        "tools_url": f"{base}/api/bot/tools", "local_runner_url": f"{settings.local_base_url()}/api/routines/{{routine}}/webhook",
+        "tools_url": f"{base}/api/bot/tools", "local_base_url": settings.local_base_url(),
+        "local_runner_url": f"{settings.local_base_url()}/api/routines/{{routine}}/webhook",
         "system_paused": bots.system_paused(), "workbook_path": str(WORKBOOK_PATH),
     }

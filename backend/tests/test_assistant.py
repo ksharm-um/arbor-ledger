@@ -25,12 +25,17 @@ FALLBACK_HEADS = ("Here is where", "Here is the firm at a glance", "I couldn't p
 # ───────────────────────── fixtures & helpers ─────────────────────────
 @pytest.fixture(scope="module", autouse=True)
 def seeded(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("assistant")
+    mp = pytest.MonkeyPatch()
+    mp.setattr(seed, "SAMPLES_DIR", tmp / "samples")   # sample and vault PDFs go to the temp folder too
+    mp.setattr(seed, "VAULT_DIR", tmp / "vault")
     old_path = store.path
-    store.path = tmp_path_factory.mktemp("assistant") / "t.xlsx"
+    store.path = tmp / "t.xlsx"
     store.clear()
     seed.build(store)
     yield
     store.path = old_path   # leave the deterministic seed in place for any module that runs after this one
+    mp.undo()
 
 
 @pytest.fixture(autouse=True)

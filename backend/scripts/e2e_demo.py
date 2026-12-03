@@ -1,32 +1,94 @@
-"""Drive both workflows end to end against a running control plane (any driver).
+"""Drive both workflows end to end against a control plane (any driver).
 
-Usage:  uv run python scripts/e2e_demo.py [http://127.0.0.1:8000]
+Usage:  uv run python scripts/e2e_demo.py                                       own private control plane, throwaway data
+        uv run python scripts/e2e_demo.py http://127.0.0.1:<port> [--no-reset]  a control plane that is already running
 It plays the client and the employee: uploads the sample invoices, makes every human decision and
-runs the November close, asserting the outcome of each branch. It changes demo data - use
-Firm admin -> Reset demo data afterwards.
+runs the November close, asserting the outcome of each branch.
+With no URL it starts its own control plane (simulation, on a free port, with a fresh demo dataset in a
+temporary folder) and removes it afterwards, so backend/data and a running demo are never touched.
+Given a URL it first resets that server's demo data (Firm admin -> Reset demo data), so it always starts from the
+same state; --no-reset skips that. The data the run leaves behind stays on that server.
+A workflow that stops where the script did not expect it (declined, cancelled, failed, blocked...) ends the run at
+once with the workflow's last events.
 """
-import sys, time, json, httpx
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
+import atexit, os, shutil, socket, subprocess, sys, tempfile, time, json, httpx
+from pathlib import Path
+
+
+def _private_control_plane() -> str:
+    """Start the backend on a free port with its own temporary data folder; stop it and delete the folder at exit."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    data_dir = tempfile.mkdtemp(prefix="arbor-e2e-")
+    env = {**os.environ, "ARBOR_DATA_DIR": data_dir, "PORT": str(port), "BOT_DRIVER": "sim", "XAI_API_KEY": "",
+           "PUBLIC_BASE_URL": "", "GROKBOT_WEBHOOK_URL_AP": "", "GROKBOT_WEBHOOK_URL_CLOSE": "",
+           "SIM_STEP_DELAY": os.environ.get("SIM_STEP_DELAY") or "0.3"}
+    log = open(Path(data_dir) / "server.log", "w")
+    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level", "warning"],
+                            cwd=Path(__file__).resolve().parent.parent, env=env, stdout=log, stderr=subprocess.STDOUT)
+
+    def stop() -> None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        log.close()
+        shutil.rmtree(data_dir, ignore_errors=True)
+
+    atexit.register(stop)
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(120):
+        if proc.poll() is not None:
+            raise SystemExit(f"the private control plane exited early:\n{(Path(data_dir) / 'server.log').read_text()[-2000:]}")
+        try:
+            if httpx.get(f"{base}/api/meta", timeout=2).status_code == 200:
+                print(f"private control plane on {base} (simulation, throwaway data in {data_dir})")
+                return base
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.5)
+    raise SystemExit("the private control plane did not start within 60 s")
+
+
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+RESET = "--no-reset" not in sys.argv[1:]
+unknown = [a for a in sys.argv[1:] if a.startswith("--") and a != "--no-reset"]
+if unknown:
+    raise SystemExit(f"unknown option {unknown[0]} (the only option is --no-reset)\n\n{__doc__}")
+BASE = ARGS[0].rstrip("/") if ARGS else _private_control_plane()
 c = httpx.Client(base_url=BASE, timeout=60)
+if ARGS:
+    try:
+        c.get("/api/meta", timeout=5).raise_for_status()
+    except httpx.HTTPError as exc:
+        raise SystemExit(f"cannot reach the control plane at {BASE} ({type(exc).__name__}: {exc}).\nStart it first "
+                         "(cd backend && uv run uvicorn app.main:app --port <port>), or run the script without a URL to "
+                         "use a private one.")
 def login(role, uid=None):
     r = c.post("/api/auth/demo-login", json={"role": role, "user_id": uid}); r.raise_for_status(); return {"Authorization": "Bearer " + r.json()["token"]}
 CL, EM = login("client"), login("employee")
-def get(h, p): 
+def get(h, p):
     r = c.get(p, headers=h); assert r.status_code == 200, (p, r.status_code, r.text[:400]); return r.json()
 def post(h, p, body=None, ok=(200,)):
     r = c.post(p, headers=h, json=body or {}); assert r.status_code in ok, (p, r.status_code, r.text[:600]); return r.json()
-def wait(wf_id, statuses, timeout=60):
-    t = time.time(); last = None
-    while time.time() - t < timeout:
-        w = get(EM, f"/api/employee/workflows/{wf_id}")["workflow"]
-        if w["status"] != last: last = w["status"]
-        if w["status"] in statuses: return w
-        if w["status"] in ("failed",) and "failed" not in statuses: raise SystemExit(f"FAILED {wf_id}: {w['error']}")
-        time.sleep(0.15)
-    d = get(EM, f"/api/employee/workflows/{wf_id}")
-    print("TIMEOUT", wf_id, d["workflow"]["status"], d["workflow"]["stage"]); 
-    for e in d["events"][:14]: print("   ", e["ts"][11:19], e["actor"], "|", e["kind"], "|", e["title"], "|", e["detail"][:150])
+# Where a workflow can stop without the script: terminal, or held for a person the script will not be.
+STOPPED = {"completed", "rejected", "cancelled", "failed", "blocked", "paused"}
+def stop(d, why):
+    w = d["workflow"]
+    print(f"{why}: {w['id']} is {w['status']} at stage {w['stage']}" + (f" - {w['error']}" if w.get("error") else ""))
+    for e in d["events"][:10]: print("   ", e["ts"][11:19], e["actor"], "|", e["kind"], "|", e["title"], "|", e["detail"][:150])
     raise SystemExit(1)
+def wait(wf_id, statuses, timeout=60):
+    t = time.time()
+    while time.time() - t < timeout:
+        d = get(EM, f"/api/employee/workflows/{wf_id}")
+        status = d["workflow"]["status"]
+        if status in statuses: return d["workflow"]
+        if status in STOPPED: stop(d, f"STOPPED (expected {' or '.join(sorted(statuses))})")
+        time.sleep(0.15)
+    stop(get(EM, f"/api/employee/workflows/{wf_id}"), f"TIMEOUT after {timeout}s (expected {' or '.join(sorted(statuses))})")
 def pending(wf_id, audience):
     d = get(EM, f"/api/employee/workflows/{wf_id}")
     return [a for a in d["approvals"] if a["status"] == "pending" and a["audience"] == audience]
@@ -36,6 +98,8 @@ def show(wf_id, n=40):
     print("   steps:", " > ".join(f"{s['key']}:{s['status']}" for s in w["steps"]))
     return d
 
+if ARGS and RESET:
+    post(EM, "/api/employee/admin/reset-demo"); print("reset demo data on", BASE)
 print("meta:", get({}, "/api/meta")["ai"])
 # ---------------- WF1 / S1 ----------------
 r = post(CL, "/api/client/documents/sample", {"sample_id": "S1"}); wf1 = r["workflow"]["id"]; print("S1 ->", wf1)

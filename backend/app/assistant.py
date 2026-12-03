@@ -67,7 +67,8 @@ WF_TYPE = {"ap_invoice": "Bill to Pay", "month_end_close": "Month-end Close"}
 DOC_STATUS = {
     "received": "received", "extracting": "being read", "extracted": "read, being categorized",
     "needs_review": "in review", "processed": "processed", "blocked": "blocked for a safety check",
-    "duplicate": "duplicate", "rejected": "rejected",
+    "duplicate": "duplicate", "rejected": "rejected", "awaiting_authorization": "waiting on the owner's authorization",
+    "paid": "paid",
 }
 APPROVAL_KIND = {
     "journal_entry_review": "Entry review", "payment_authorization": "Payment authorization",
@@ -543,7 +544,7 @@ def t_documents(ctx: Ctx, cid: str, query: str | None = None) -> dict:
                      "workflow_stage": _stage_label(wf) if wf else None})
     out = {"client": _client_name(cid), "count": len(docs), "matched": len(rows), "by_status": counts,
            "documents": rows[:8]}
-    done = counts.get("processed", 0)
+    done = counts.get("processed", 0) + counts.get("paid", 0)
     out["summary"] = f"{_plural(len(docs), 'document')} on file; {done} processed, {len(docs) - done} in progress"
     return out
 
@@ -604,7 +605,9 @@ def t_activity(ctx: Ctx, cid: str | None, limit: int | None = None) -> dict:
     docs = store.find("documents", client_id=cid) if cid else store.all("documents")
     out = {
         "scope": _client_name(cid) if cid else "all clients",
-        "events": [{"at": e.get("ts"), "who": _actor(e), "title": e.get("title"), "detail": _short(e.get("detail"), 120),
+        "events": [{"at": e.get("ts"), "who": _actor(e),
+                    "title": (e.get("client_title") or e.get("title")) if ctx.portal == "client" else e.get("title"),
+                    "detail": _short(e.get("detail"), 120),
                     "workflow_id": e.get("workflow_id"), "client": _client_name(e.get("client_id"))} for e in events],
         "active_workflows": [_wf_brief(w) for w in flows[:6]],
         "period_stats": {"label": period_label(period),
@@ -1770,19 +1773,21 @@ def _a_documents(ctx: Ctx, cid: str, text: str) -> Reply:
     if not d["count"]:
         return (_md("**No documents on file yet.** Upload a bill or receipt on the Documents page and the bots will "
                     "read it, code it and route it for approval."), _fin_next(ctx, "documents"))
-    order = ["processed", "needs_review", "blocked", "extracting", "extracted", "received", "duplicate", "rejected"]
+    order = ["processed", "paid", "awaiting_authorization", "needs_review", "blocked", "extracting", "extracted", "received",
+             "duplicate", "rejected"]
     parts = [f"{d['by_status'][s]} {DOC_STATUS[s]}" for s in order if d["by_status"].get(s)]
     head = f"**{_plural(d['count'], 'document')} on file: {', '.join(parts)}.**"
-    live = [x for x in d["documents"] if x["status"] != "processed"]
+    live = [x for x in d["documents"] if x["status"] not in ("processed", "paid")]
     words = {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) >= 4} - _DOC_NOISE
     named = [x for x in d["documents"]
              if any(w in f"{x['filename']} {x.get('vendor') or ''}".lower() for w in words)]
-    rest = [x for x in live + [x for x in d["documents"] if x["status"] == "processed"] if x not in named]
+    rest = [x for x in live + [x for x in d["documents"] if x["status"] in ("processed", "paid")] if x not in named]
     shown = (named + rest)[:4]
     bullets = []
     for x in shown:
         what = " - ".join(v for v in (x.get("vendor"), money(x["total"]) if x.get("total") is not None else None) if v)
-        stage = f" ({x['workflow_stage']} step, {x['workflow_status']})" if x.get("workflow_stage") and x["status"] != "processed" else ""
+        stage = (f" ({x['workflow_stage']} step, {x['workflow_status']})"
+                 if x.get("workflow_stage") and x["status"] not in ("processed", "paid") else "")
         bullets.append(f"**{x['filename']}** - {what + ' · ' if what else ''}{x['status_label']}{stage}")
     tail = "Nothing is stuck." if not live else None
     return _md(head, bullets, tail), _fin_next(ctx, "documents")
@@ -2021,7 +2026,8 @@ def _c_meeting(ctx: Ctx, cid: str, text: str, messages: list[dict], selecting: b
     booking = selecting or bool(re.search(r"\b(book|schedule|set up|arrange|reserve|reschedule|another|new)\b|"
                                           r"\b(can|could) (we|i) (meet|talk|chat)\b|\bi'?d like to (meet|talk)\b", t))
     if not booking and nxt:
-        return (_md(f"**Your next meeting is {nxt['title']}** - {nxt['when']} with {nxt['with_name']}.",
+        with_who = "" if str(nxt.get("with_name") or "") in str(nxt["title"] or "") else f" with {nxt['with_name']}"
+        return (_md(f"**Your next meeting is {nxt['title']}** - {nxt['when']}{with_who}.",
                     (), f"The calendar invite is on your **Connect** page. Need another time? Say \"book a call\"."),
                 list(_CLIENT_NEXT["people"]))
     sl = _run(ctx, "list_meeting_slots")
@@ -2115,7 +2121,8 @@ def _c_process(ctx: Ctx, cid: str, text: str) -> Reply:
         "**Nothing is paid until you authorize it** in To-do - bots can only propose, never approve or move money",
         "Changed bank details are blocked until a person verifies them by phone",
     ]
-    tail = (f"So far: {docs['by_status'].get('processed', 0)} of {_plural(docs['count'], 'document')} processed, "
+    processed = docs["by_status"].get("processed", 0) + docs["by_status"].get("paid", 0)
+    tail = (f"So far: {processed} of {_plural(docs['count'], 'document')} processed, "
             f"{_plural(todos['count'], 'item')} waiting on you. Payments in this demo are simulated.")
     return _md(head, bullets, tail), list(_CLIENT_NEXT["documents"])
 

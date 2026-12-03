@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from .config import settings
 from .documents import _norm
 from .store import store
-from .util import money, now_iso, parse_date, r2
+from .util import money, nice_date, now_iso, parse_date, r2
 
 ALLOWED_RULE_TYPES = {"expense", "cogs", "revenue", "asset"}
 FORBIDDEN_ACCOUNTS = {"1000", "1100", "2000"}
@@ -232,7 +232,7 @@ def evaluate_rule(rule_id: str) -> dict:
             if booked is None or entry.get("status") != "posted":
                 continue
             fires = rule_matches(rule, source="bank_txn", description=txn["description"], amount=txn["amount"])
-            add("regression", f"{txn['date']} {txn['description']} {money(txn['amount'])} (booked to {booked})",
+            add("regression", f"{nice_date(txn['date'])} {txn['description']} {money(txn['amount'])} (booked to {booked})",
                 booked, target if fires else booked)
         if not any(c["kind"] == "regression" for c in cases):
             add("regression", f"No previously booked transactions contain \"{phrase}\" - nothing can regress", "0 affected", "0 affected")

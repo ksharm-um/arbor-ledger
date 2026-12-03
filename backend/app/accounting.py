@@ -39,6 +39,7 @@ EARNINGS_CODE = "3900"
 EARNINGS_NAME = "Current year earnings"
 PNL_TYPES = ("revenue", "cogs", "expense")
 OPEN_BILL_STATUSES = ("awaiting_authorization", "approved")
+MATERIAL_BURN = 0.02  # cash falling by less than 2% of the balance a month is drift, not a burn rate (no runway)
 AR_BUCKETS = ("Current", "1-30 days", "31-60 days", "61+ days")
 AP_BUCKETS = ("Overdue", "Due within 7 days", "Due in 8-30 days", "Due in 31+ days")
 
@@ -829,37 +830,38 @@ def _plain_english(cur: dict, cash: float, cash_change: float, ar: dict, ap: dic
     month = cur["label"].split()[0]
     prior = cur["prior"]
     prior_month = period_label(cur["prior_period"]).split()[0] if cur["prior_period"] else None
+    closed = close_status == "closed"  # a closed month is told in the past tense: its numbers are final
     out: list[str] = []
     rev = cur["total_revenue"]
+    sales = f"Sales in {month} were {money(rev)}" if closed else f"Sales so far in {month} are {money(rev)}"
     if prior and prior["total_revenue"]:
         change = rev / prior["total_revenue"] - 1
         word = "up" if change >= 0 else "down"
-        out.append(f"Sales so far in {month} are {money(rev)}, {word} {pct(abs(change))} from {prior_month} "
-                   f"({money(prior['total_revenue'])}).")
+        out.append(f"{sales}, {word} {pct(abs(change))} from {prior_month} ({money(prior['total_revenue'])}).")
     else:
-        out.append(f"Sales so far in {month} are {money(rev)}.")
+        out.append(f"{sales}.")
     if rev:
-        line = (f"You keep {pct(cur['gross_margin'])} of every sales dollar after direct costs "
+        line = (f"You {'kept' if closed else 'keep'} {pct(cur['gross_margin'])} of every sales dollar after direct costs "
                 f"(gross margin).")
         if prior and prior["total_revenue"]:
             points = (cur["gross_margin"] - prior["gross_margin"]) * 100
             if abs(points) >= 0.5:
                 word = "down" if points < 0 else "up"
-                line = (f"Gross margin is {pct(cur['gross_margin'])}, {word} {abs(points):.1f} points from "
-                        f"{pct(prior['gross_margin'])} in {prior_month}.")
+                line = (f"Gross margin {'was' if closed else 'is'} {pct(cur['gross_margin'])}, {word} {abs(points):.1f} "
+                        f"points from {pct(prior['gross_margin'])} in {prior_month}.")
                 driver = _margin_driver(cur)
                 if driver and abs(driver["delta"]) >= 0.005 and (driver["delta"] > 0) == (points < 0):
-                    line += (f" The main driver is {driver['name']}: {money(driver['amount'])} this month vs "
-                             f"{money(driver['prior'])} last month ({pct(driver['share'])} of sales vs "
+                    line += (f" The main driver {'was' if closed else 'is'} {driver['name']}: {money(driver['amount'])} "
+                             f"this month vs {money(driver['prior'])} last month ({pct(driver['share'])} of sales vs "
                              f"{pct(driver['prior_share'])}).")
             else:
-                line = (f"Gross margin is steady at {pct(cur['gross_margin'])} "
+                line = (f"Gross margin {'held' if closed else 'is'} steady at {pct(cur['gross_margin'])} "
                         f"({pct(prior['gross_margin'])} in {prior_month}).")
         out.append(line)
     net = cur["net_income"]
-    line = (f"After all costs you are {'ahead' if net >= 0 else 'behind'} by {money(abs(net))} in {month}"
-            + (f" ({prior_month}: {money(prior['net_income'])})." if prior else "."))
-    if close_status != "closed":
+    line = (f"After all costs you {'were' if closed else 'are'} {'ahead' if net >= 0 else 'behind'} by {money(abs(net))} "
+            f"in {month}" + (f" ({prior_month}: {money(prior['net_income'])})." if prior else "."))
+    if not closed:
         line += f" {month} is not closed yet, so month-end adjustments are still to come."
     out.append(line)
     word = "up" if cash_change >= 0 else "down"
@@ -875,8 +877,17 @@ def _plain_english(cur: dict, cash: float, cash_change: float, ar: dict, ap: dic
             line += ", none of it overdue."
         out.append(line)
     if ap["bills"]:
-        out.append(f"You have {money(ap['total'])} in approved bills waiting to be paid; {money(ap['due_7d'])} "
-                   f"is due within 7 days.")
+        # approved bills and bills still waiting for the client's OK are two different things: name each
+        approved = sum(_cents(b["amount"]) for b in ap["bills"] if b["status"] == "approved")
+        asked = sum(_cents(b["amount"]) for b in ap["bills"] if b["status"] == "awaiting_authorization")
+        if approved and asked:
+            head = (f"You have {money(ap['total'])} in open bills: {money(_money(approved))} approved to pay and "
+                    f"{money(_money(asked))} waiting for your OK.")
+        elif asked:
+            head = f"You have {money(ap['total'])} in bills waiting for your OK."
+        else:
+            head = f"You have {money(ap['total'])} in approved bills waiting to be paid."
+        out.append(f"{head} {money(ap['due_7d'])} is due within 7 days.")
     elif len(out) < 5:
         out.append("There are no approved bills waiting to be paid right now.")
     return out[:6]
@@ -911,10 +922,11 @@ def overview(client_id) -> dict:
             "gross_margin": totals["gross_margin"],
         })
 
-    # runway: only meaningful when cash has been falling over the trailing three months
+    # runway: only meaningful when cash has been falling over the trailing three months by more than noise
+    # (MATERIAL_BURN of the cash a month); a slow drift would otherwise read as "146 months of runway"
     three_back = months[-4] if len(months) >= 4 else months[0]
     avg_change = (cash - cash_balance(client_id, period_bounds(three_back)[1])) / 3
-    runway = round(cash / -avg_change, 1) if avg_change < -0.005 and cash > 0 else None
+    runway = round(cash / -avg_change, 1) if cash > 0 and -avg_change > MATERIAL_BURN * cash else None
 
     ar = ar_view(client_id, as_of)
     ap = ap_view(client_id, as_of)

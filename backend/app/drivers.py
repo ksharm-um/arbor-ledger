@@ -15,7 +15,7 @@ from . import accounting, bots, closing, documents, engine, grok, guardrails, le
 from .config import settings
 from .engine import AP, CLOSE
 from .store import store
-from .util import money, period_label, plural
+from .util import money, nice_date, period_label, plural
 
 
 # ═════════════════════════ Grok API driver ═════════════════════════
@@ -110,7 +110,7 @@ async def _ap_extract(wf: dict, b: dict) -> None:
     text = (read.get("result") or {}).get("untrusted_document_text") or ""
     doc = store.get("documents", wf["context"].get("document_id")) or {}
     f = documents.heuristic_extract(text, doc.get("filename") or "")
-    kind = "invoice" if (f["total"] or f["line_items"]) else "unknown"
+    kind = "invoice" if float(f["total"] or 0) > 0 else "unknown"  # nothing to pay is not a bill: it goes to the accountant
     await _call(wf["id"], bot, "submit_extraction", kind=kind, vendor_name=f["vendor_name"], invoice_number=f["invoice_number"],
                 invoice_date=f["invoice_date"], due_date=f["due_date"], payment_terms=f["payment_terms"], subtotal=f["subtotal"],
                 tax=f["tax"], total=f["total"], currency=f["currency"], line_items=f["line_items"],
@@ -232,14 +232,14 @@ async def _ap_authorize(wf: dict, b: dict) -> None:
     ctx = _fresh(wf["id"]).get("context") or {}
     bill = store.get("bills", ctx.get("bill_id")) or {}
     if not ctx.get("payment"):
-        prepared = await _call(wf["id"], bot, "prepare_payment", pay_date=bill.get("due_date"), method="ach")
+        prepared = await _call(wf["id"], bot, "prepare_payment", method="ach")
         if not prepared.get("ok") or (prepared.get("result") or {}).get("blocked"):
             return
         await _pause()
     payment = (_fresh(wf["id"]).get("context") or {}).get("payment") or {}
     await _call(wf["id"], bot, "request_client_authorization",
                 message=(f"{bill.get('vendor_name')} invoice {bill.get('invoice_number')} for {money(float(bill.get('amount') or 0))} "
-                         f"has been checked and is ready to pay on {payment.get('pay_date')}."))
+                         f"has been checked and is ready to pay on {nice_date(payment.get('pay_date'))}."))
 
 
 async def _ap_execute(wf: dict, b: dict) -> None:
@@ -348,7 +348,8 @@ async def _close_kickoff(wf: dict, b: dict) -> None:
         {"bot": "client_relations", "task": "Ask the client about any transaction no rule or history explains"},
         {"bot": "accounting", "task": "Categorize explained items and propose the scheduled adjusting entries"},
         {"bot": "controller", "task": "Run close checks and variance analysis; prepare the sign-off package"},
-        {"bot": "client_relations", "task": "After sign-off, send the plain-English summary and package to the client"},
+        {"bot": "controller", "task": "After sign-off, publish the package: post the entries and lock the period"},
+        {"bot": "client_relations", "task": "Then send the client the plain-English summary"},
         {"bot": "learning", "task": "Turn the client's explanation into a tested, scoped rule"},
     ])
 
@@ -371,8 +372,8 @@ async def _close_reconcile(wf: dict, b: dict) -> None:
         else:
             verb = "left" if amount < 0 else "arrived in"
             await _call(wf["id"], bot, "request_explanation", txn_id=txn["txn_id"],
-                        question=(f"On {txn['date']}, {money(abs(amount))} {verb} your account with the bank description "
-                                  f"\"{txn['description']}\". What was this for?"),
+                        question=(f"On {nice_date(txn['date'])}, {money(abs(amount))} {verb} your account with the bank "
+                                  f"description \"{txn['description']}\". What was this for?"),
                         options=[{"label": "Equipment lease or financing payment", "account_code": "6550"},
                                  {"label": "Repair or maintenance", "account_code": "6500"},
                                  {"label": "Supplies or inventory purchase", "account_code": "5030"},

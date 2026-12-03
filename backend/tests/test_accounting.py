@@ -500,7 +500,7 @@ def test_rules_policies_and_knowledge(seeded):
 
     policies = {p["id"]: p for p in store.all("policies")}
     assert list(policies) == ["POL-A1", "POL-A2", "POL-B1", "POL-B2", "POL-B3", "POL-B4", "POL-B5", "POL-C1", "POL-C2",
-                              "POL-D1", "POL-D2", "POL-D3"]
+                              "POL-C3", "POL-D1", "POL-D2", "POL-D3"]
     for code, policy in policies.items():
         assert policy["code"] == code and policy["klass"] == code[4] and policy["enabled"] is True
         assert policy["title"] and policy["description"].endswith(".")
@@ -542,7 +542,8 @@ def test_clients_users_connections_and_billing(seeded):
     setup = clients[KCR]["setup"]
     assert sum(1 for s in setup if s["done"]) == 3
     pending = next(s for s in setup if not s["done"])
-    assert pending["label"] == "Connect billing system" and pending["link"] == "/client/connect"
+    assert pending["label"] == "Connect billing system" and pending["link"] == "/client/connect#accounts"  # F037
+    assert {s["key"]: s["link"] for s in setup}["meet_controller"] == "/client/connect#meetings"
 
     connections = {c["kind"]: c for c in store.find("connections", client_id=KCR)}
     assert {k: (c["provider"], c["status"]) for k, c in connections.items()} == {

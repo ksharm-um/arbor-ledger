@@ -5,11 +5,14 @@ Every bot turn starts with a webhook from the app:
              Grok Bot then drives the workflow by calling the bot API / MCP tools.
   api/sim -> POST the in-app routine endpoint (/api/routines/{routine}/webhook), which runs the
              same seven roles through the Grok API (function calling) or the simulated driver.
-A watchdog hands a stalled native run to the in-app runner so work never sits idle.
+A watchdog hands a native run to the in-app runner only when Grok Bot never acted on it. Once Grok Bot has made a
+tool call it owns the run: if it goes quiet the workflow waits for an employee instead, so a bot's deliberate stop
+(an escalation, a refused step) is never overridden.
 """
 from __future__ import annotations
 
 import asyncio
+import secrets
 import time
 from datetime import datetime, timedelta
 
@@ -21,7 +24,7 @@ from .engine import TERMINAL
 from .events import log_event
 from .out import WF_TYPE_LABELS, client_name
 from .store import store
-from .util import now_iso
+from .util import now_iso, plural
 
 LOOP: asyncio.AbstractEventLoop | None = None
 _locks: dict[str, asyncio.Lock] = {}
@@ -81,6 +84,10 @@ async def _deliver(workflow_id: str, event: str) -> None:
     wf = store.get("workflows", workflow_id)
     if not wf or wf.get("status") in TERMINAL:
         return
+    bot = engine.acting_bot(wf)
+    if wf.get("status") == "running" and bot and bots.is_paused(bot):
+        mark_paused(wf, bot)  # no webhook while its bot is paused: lifting the pause sends one
+        return
     routine = wf["type"]
     driver = settings.effective_driver(routine)
     payload = payload_for(wf, event)
@@ -90,12 +97,19 @@ async def _deliver(workflow_id: str, event: str) -> None:
             expires = datetime.now().astimezone() + timedelta(seconds=timeout)
             engine.touch(workflow_id, driver="native", lease_owner="native",
                          lease_expires_at=expires.isoformat(timespec="seconds"))
-            _spawn(_watch_native(workflow_id, timeout))
+            lease = secrets.token_hex(4)
+            tools.NATIVE_ACTIVITY[workflow_id] = {"calls": 0, "lease": lease}  # a new lease: Grok Bot has not acted yet
+            _spawn(_watch_native(workflow_id, timeout, lease))
             return
         log_event(workflow_id=workflow_id, client_id=wf["client_id"], kind="webhook",
-                  title="Grok Bot routine webhook failed - the in-app runner took over",
+                  title=f"Grok Bot routine webhook failed - {in_app_runner_name()} took over",
                   detail="See the webhook log for the status code.")
     await _post_local(wf, routine, payload)
+
+
+def in_app_runner_name() -> str:
+    """Who really runs a workflow the in-app runner picks up: the Grok API, or the simulation (no key / sim mode)."""
+    return "the Grok API runner" if (grok.grok_configured() and str(settings.bot_driver).lower() != "sim") else "the simulation"
 
 
 async def _post_native(wf: dict, routine: str, payload: dict) -> bool:
@@ -138,10 +152,17 @@ async def _post_local(wf: dict, routine: str, payload: dict) -> None:
     _spawn(run_workflow(wf["id"]))
 
 
-async def _watch_native(workflow_id: str, timeout: int) -> None:
-    """If Grok Bot stops acting on a workflow it holds, release the lease and let the in-app runner continue."""
+async def _watch_native(workflow_id: str, timeout: int, lease: str | None = None) -> None:
+    """When a native lease runs out: hand the workflow to the in-app runner only if Grok Bot never acted on it.
+
+    If Grok Bot made any tool call in this lease (including an escalation or a refused call), it owns the run: the
+    workflow is held for an employee, who can retry it (a new webhook) or cancel it. Nothing overrides a bot's stop.
+    """
     while True:
         await asyncio.sleep(max(5, timeout))
+        seen = tools.NATIVE_ACTIVITY.get(workflow_id) or {}
+        if lease is not None and seen.get("lease") != lease:
+            return  # a newer webhook started a new lease, with its own watchdog
         wf = store.get("workflows", workflow_id)
         if not wf or wf.get("status") != "running" or wf.get("lease_owner") != "native":
             return
@@ -151,9 +172,19 @@ async def _watch_native(workflow_id: str, timeout: int) -> None:
         except Exception:
             pass
         engine.touch(workflow_id, lease_owner=None, lease_expires_at=None)
+        calls = int(seen.get("calls") or 0)
+        if calls:
+            step = next((s["label"] for s in wf.get("steps") or [] if s["key"] == wf.get("stage")), wf.get("stage"))
+            reason = (f"Grok Bot stopped at {step} after {plural(calls, 'tool call')} without finishing the step "
+                      f"(last call: {seen.get('last')}{'' if seen.get('last_ok') else ', refused'}). Retry to send it back "
+                      "to Grok Bot, or cancel.")
+            engine.block(workflow_id, reason)
+            log_event(workflow_id=workflow_id, client_id=wf["client_id"], actor_type="system", actor="system", kind="webhook",
+                      title=f"Grok Bot stopped at {step} - waiting for an employee", detail=reason)
+            return
         log_event(workflow_id=workflow_id, client_id=wf["client_id"], actor_type="bot", actor="chief_of_staff", kind="webhook",
-                  title=f"Grok Bot did not act within {timeout}s - the in-app Grok runner took over",
-                  detail="Lease expired; the task was re-queued so work does not stall.")
+                  title=f"Grok Bot did not act within {timeout}s - {in_app_runner_name()} took over",
+                  detail="Grok Bot made no tool call while it held the workflow, so the work was re-queued in the app.")
         await run_workflow(workflow_id)
         return
 
@@ -176,15 +207,7 @@ async def run_workflow(workflow_id: str) -> None:
             if not bot:
                 break
             if bots.is_paused(bot):
-                ctx = engine.context(wf)
-                ctx["paused_bot"] = bot
-                engine.touch(workflow_id, status="paused", context=ctx)
-                stage = wf.get("stage")
-                if stage in engine.step_keys(wf):
-                    engine.set_step(workflow_id, stage, "blocked", waiting_on="employee",
-                                    summary=f"{bots.bot_name(bot)} is paused")
-                log_event(workflow_id=workflow_id, client_id=wf["client_id"], kind="guardrail", verdict="D",
-                          title=f"Paused: {bots.bot_name(bot)} may not start new work", detail="Emergency pause is on.")
+                mark_paused(wf, bot)
                 break
             brief = tools.brief(workflow_id)
             if brief["status"] != "act":
@@ -236,14 +259,41 @@ async def run_workflow(workflow_id: str) -> None:
         _spawn(run_workflow(workflow_id))
 
 
+def mark_paused(wf: dict, bot: str) -> None:
+    """Stop a running workflow whose acting bot is paused: status 'paused', so lifting the pause hands it back."""
+    ctx = engine.context(wf)
+    ctx["paused_bot"] = bot
+    engine.touch(wf["id"], status="paused", context=ctx, lease_owner=None, lease_expires_at=None)
+    stage = wf.get("stage")
+    if stage in engine.step_keys(wf):
+        engine.set_step(wf["id"], stage, "blocked", waiting_on="employee", summary=f"{bots.bot_name(bot)} is paused")
+    detail = ("Emergency pause is on." if bots.system_paused()
+              else f"{bots.bot_name(bot)} is paused in AI Workforce. Resume it to continue.")
+    log_event(workflow_id=wf["id"], client_id=wf["client_id"], kind="guardrail", verdict="D",
+              title=f"Paused: {bots.bot_name(bot)} may not start new work", detail=detail)
+
+
+def pause_running() -> int:
+    """An employee just paused a bot (or every bot): stop each running workflow whose acting bot is now paused,
+    whichever driver holds it. For Grok Bot this is what lets a resume re-fire its webhook (resume_paused)."""
+    count = 0
+    for wf in store.find("workflows", status="running"):
+        bot = engine.acting_bot(wf)
+        if bot and bots.is_paused(bot):
+            mark_paused(wf, bot)
+            count += 1
+    return count
+
+
 def resume_paused() -> int:
-    """After an employee lifts a pause: put paused workflows back in flight."""
+    """After an employee lifts a pause: put paused workflows back in flight (each gets a fresh webhook)."""
     count = 0
     for wf in store.find("workflows", status="paused"):
         bot = engine.acting_bot({**wf, "status": "running"})
         if bot and bots.is_paused(bot):
             continue
         engine.resume(wf["id"])
+        engine.set_context(wf["id"], paused_bot=None)
         dispatch(wf["id"], "workflow.resumed")
         count += 1
     return count
@@ -260,7 +310,7 @@ async def test_webhook(routine: str) -> dict:
                "mcp_url": f"{settings.external_base_url()}/mcp"}
     if conf["url"]:
         target, headers, driver = conf["url"], {"Authorization": f"Bearer {conf['secret']}"}, "native"
-        label = f"Grok Bot routine ({settings.host_of(conf['url'])})"
+        label = f"Grok Bot routine ({settings.host_of(conf['url']) or conf['url']})"  # the same target as a real delivery
     else:
         target = f"{settings.local_base_url()}/api/routines/{routine}/webhook"
         headers, driver = {"Authorization": f"Bearer {settings.local_routine_key}"}, "local"

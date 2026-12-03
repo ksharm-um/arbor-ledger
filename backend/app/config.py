@@ -88,6 +88,7 @@ class Settings:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._runtime: dict = {}
+        self._listen_port: int | None = None  # the port uvicorn really listens on (see note_listen_port)
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         if RUNTIME_SETTINGS_PATH.exists():
             try:
@@ -175,8 +176,18 @@ class Settings:
             return "native"
         return "api" if api_ok else "sim"
 
+    def note_listen_port(self, port) -> None:
+        """Remember the port the server listens on (recorded from incoming requests by app.main)."""
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            return
+        if 0 < port < 65536:
+            self._listen_port = port
+
     def local_base_url(self) -> str:
-        return f"http://127.0.0.1:{self.get('port')}"
+        """How the backend reaches itself (in-app runner, bot call-back URLs): the port it listens on, else PORT."""
+        return f"http://127.0.0.1:{self._listen_port or self.get('port')}"
 
     def external_base_url(self) -> str:
         return (self.get("public_base_url") or self.local_base_url()).rstrip("/")

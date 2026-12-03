@@ -4,17 +4,20 @@ Starting a month-end close fires the webhook that starts workflow 2.
 """
 from __future__ import annotations
 
+import re
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, Body, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
 from . import accounting, bots, comms, decisions, engine, grok, guardrails, learning, runner, tools, views
 from .auth import employee_user
-from .config import ROUTINES, WORKBOOK_PATH, settings
+from .config import ROUTINES, settings
 from .events import emit, log_event
 from .out import (approval_out, client_out, close_out, event_out, feedback_out, memory_out, policy_out, rule_out,
                   task_out, user_out, webhook_out, workflow_out)
 from .store import store
-from .util import now_iso
+from .util import now_iso, period_label
 
 router = APIRouter(prefix="/api/employee")
 
@@ -59,8 +62,8 @@ def accounts(user: dict = Depends(employee_user)) -> list[dict]:
 
 @router.get("/clients/{client_id}")
 def client(client_id: str, user: dict = Depends(employee_user)) -> dict:
+    # reading Client 360 does not mark the thread read; opening the thread does (POST /messages/{client_id}/read)
     _client(client_id)
-    comms.mark_read(client_id, "firm")
     return views.client_360(client_id)
 
 
@@ -187,7 +190,7 @@ def cancel_workflow(workflow_id: str, user: dict = Depends(employee_user)) -> di
         else:
             store.update("bills", bill["id"], status="approved")
     doc = store.get("documents", ctx.get("document_id")) if ctx.get("document_id") else None
-    if doc and doc.get("status") not in ("processed",):
+    if doc and doc.get("status") not in ("processed", "paid", "duplicate"):
         store.update("documents", doc["id"], status="rejected")
     for entry_id in ctx.get("pending_entry_ids") or []:
         entry = store.get("journal_entries", entry_id)
@@ -238,8 +241,14 @@ async def decide(approval_id: str, payload: dict = Body(default={}), user: dict 
 @router.post("/close/start")
 async def start_close(payload: dict = Body(default={}), user: dict = Depends(employee_user)) -> dict:
     client_id = str(payload.get("client_id") or "")
-    period = str(payload.get("period") or settings.demo_period)
+    period = str(payload.get("period") or settings.demo_period).strip()
     _client(client_id)
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period):
+        raise HTTPException(status_code=422, detail="period must be YYYY-MM, for example 2026-11")
+    latest = str(settings.demo_period)
+    if period > latest:
+        raise HTTPException(status_code=422, detail=f"{period_label(period)} has not ended yet. {period_label(latest)} is "
+                                                    "the latest month that can be closed.")
     try:
         wf = engine.create_close_workflow(client_id, period, user["name"])
     except ValueError as exc:
@@ -288,6 +297,7 @@ def pause_bot(bot_id: str, user: dict = Depends(employee_user)) -> dict:
     bots.set_paused(bot_id, True)
     log_event(actor_type="employee", actor=user["name"], kind="guardrail", verdict="D",
               title=f"{user['name']} paused the {bots.bot_name(bot_id)} bot", detail="It may not start new work until resumed.")
+    runner.pause_running()  # its running workflows (any driver) wait as 'paused', so a resume hands them back
     emit(["bots", "admin"])
     return bots.bot_out(bot_id, task_out)
 
@@ -308,8 +318,9 @@ def pause_all(user: dict = Depends(employee_user)) -> dict:
     settings.update(system_paused=True)
     log_event(actor_type="employee", actor=user["name"], kind="guardrail", verdict="D",
               title=f"EMERGENCY PAUSE: {user['name']} paused all bots", detail="No bot may start new work until an employee resumes.")
+    paused = runner.pause_running()  # running workflows (any driver) wait as 'paused', so a resume hands them back
     emit(["bots", "admin"])
-    return {"system_paused": True}
+    return {"system_paused": True, "paused_workflows": paused}
 
 
 @router.post("/system/resume")
@@ -350,6 +361,12 @@ def redirect_task(task_id: str, payload: dict = Body(default={}), user: dict = D
     if new_bot and new_bot != task.get("bot"):
         if not bots.is_bot(new_bot):
             raise HTTPException(status_code=422, detail="Unknown bot")
+        # contract C6: a step goes only to a bot that holds every tool the step needs (no borrowed tools)
+        missing = tools.missing_tools(wf["type"], wf["stage"], new_bot)
+        if missing:
+            raise HTTPException(status_code=422, detail=(
+                f"{bots.bot_name(new_bot)} cannot take this step: it does not hold {', '.join(missing)}. "
+                "Pick a bot that holds the step's tools."))
         ctx = engine.context(wf)
         overrides = dict(ctx.get("step_overrides") or {})
         overrides[wf["stage"]] = new_bot
@@ -587,6 +604,15 @@ def integrations(user: dict = Depends(employee_user)) -> dict:
     return views.integration_status()
 
 
+def _full_url(url: str, *schemes: str) -> bool:
+    """One of the schemes and a host: 'https://' alone is not an address anything can be sent to."""
+    try:
+        parts = urlparse(url)
+        return parts.scheme in schemes and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
 @router.post("/admin/integrations")
 def update_integrations(payload: dict = Body(default={}), user: dict = Depends(employee_user)) -> dict:
     changes: dict = {}
@@ -600,8 +626,8 @@ def update_integrations(payload: dict = Body(default={}), user: dict = Depends(e
         changes["xai_model"] = str(payload["xai_model"]).strip()
     if "public_base_url" in payload:
         url = str(payload["public_base_url"] or "").strip().rstrip("/")
-        if url and not url.startswith(("http://", "https://")):
-            raise HTTPException(status_code=422, detail="The public base URL must start with https://")
+        if url and not _full_url(url, "http", "https"):
+            raise HTTPException(status_code=422, detail="Enter a full http:// or https:// URL")
         changes["public_base_url"] = url
     if payload.get("native_timeout_seconds") is not None:
         try:
@@ -611,14 +637,17 @@ def update_integrations(payload: dict = Body(default={}), user: dict = Depends(e
         if not 5 <= seconds <= 3600:
             raise HTTPException(status_code=422, detail="The timeout must be between 5 and 3600 seconds")
         changes["native_timeout_seconds"] = seconds
-    for routine in payload.get("routines") or []:
+    routines = payload.get("routines")
+    if routines is not None and (not isinstance(routines, list) or not all(isinstance(r, dict) for r in routines)):
+        raise HTTPException(status_code=422, detail="routines must be a list of objects with key, webhook_url and webhook_key")
+    for routine in routines or []:
         key = routine.get("key")
         if key not in ROUTINES:
             raise HTTPException(status_code=422, detail=f"Unknown routine '{key}'")
         if "webhook_url" in routine:
             url = str(routine["webhook_url"] or "").strip()
-            if url and not url.startswith("https://"):
-                raise HTTPException(status_code=422, detail="The routine's POST to URL must start with https://")
+            if url and not _full_url(url, "https"):
+                raise HTTPException(status_code=422, detail="Enter the routine's full POST to URL, starting with https://")
             changes[f"grokbot_{key}_url"] = url
         if "webhook_key" in routine:
             changes[f"grokbot_{key}_key"] = str(routine["webhook_key"] or "").strip()
@@ -679,12 +708,11 @@ def users(user: dict = Depends(employee_user)) -> list[dict]:
 
 
 @router.get("/admin/workbook")
-def workbook(user: dict = Depends(employee_user)):
-    store.flush()
-    if not WORKBOOK_PATH.exists():
-        raise HTTPException(status_code=404, detail="The workbook has not been written yet")
-    return FileResponse(WORKBOOK_PATH, filename="arbor_ledger.xlsx",
-                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+def workbook(user: dict = Depends(employee_user)) -> Response:
+    # built in memory from the data as it stands: never streamed from the file the writer may be rewriting
+    return Response(content=store.workbook_bytes(),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="arbor_ledger.xlsx"'})
 
 
 # ───────────────────────── Grok ─────────────────────────

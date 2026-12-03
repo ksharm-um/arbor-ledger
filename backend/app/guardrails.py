@@ -79,7 +79,8 @@ def classify_bill_entry(*, extraction: dict, vendor: dict | None, account: dict,
     if amount > auto_limit and enabled("POL-A1"):
         reasons.append({"policy": "POL-A1", "text": f"{money(amount)} is above the {money(auto_limit)} auto-validation limit."})
     if extraction.get("duplicate_of"):
-        reasons.append({"policy": "POL-B2", "text": f"Possible duplicate of {extraction['duplicate_of']}."})
+        original = extraction.get("duplicate_of_filename") or extraction["duplicate_of"]  # the file, not a raw bill id
+        reasons.append({"policy": "POL-B2", "text": f"Possible duplicate of {original}."})
     if controller_flag and not reasons:
         reasons.append({"policy": "POL-B3", "text": "The Controller bot flagged this entry for human judgment."})
     if not enabled("POL-A1") and not reasons:

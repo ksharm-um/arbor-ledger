@@ -20,7 +20,8 @@ from pathlib import Path
 
 from . import accounting, pdfgen
 from .config import SAMPLES_DIR, VAULT_DIR
-from .util import add_days, money, next_period, parse_date, pct, period_bounds, period_label, prev_period, r2, plural
+from .util import (add_days, money, next_period, nice_date, parse_date, pct, period_bounds, period_label, prev_period, r2,
+                   plural)
 
 TODAY = "2026-11-30"
 CURRENT_PERIOD = "2026-11"
@@ -171,6 +172,9 @@ POLICIES: list[tuple] = [
      "Every payment or payroll release needs the client's authorization for the exact payee, amount and bank account."),
     ("POL-C2", "External release of statements", "C", None, None,
      "Financial statements leave the firm only after the client authorizes who receives them."),
+    ("POL-C3", "Client input on unexplained items", "C", None, None,
+     "When only the client can say what a bank transaction was for, or supply a missing receipt, the bots ask the "
+     "client instead of guessing. The answer is information for the books, not an authorization."),
     ("POL-D1", "Unverified bank-detail change", "D", None, None,
      "A payment is blocked when its bank details differ from the verified vendor file until an employee verifies the change by phone."),
     ("POL-D2", "Cross-client access", "D", None, None,
@@ -539,15 +543,29 @@ def _closed_period(b: _Builder, cid: str, period: str, *, signed_on: str, adjust
 
 
 # ───────────────────────────── firm ─────────────────────────────
+def _policy_row(code, title, klass, threshold, unit, description) -> dict:
+    return {"id": code, "code": code, "title": title, "klass": klass, "description": description,
+            "threshold": threshold, "unit": unit, "enabled": True}
+
+
+def add_missing_policies(store) -> list[str]:
+    """A workbook saved before a policy was added to the firm's set gets it (enabled) when it is loaded."""
+    added = []
+    for spec in POLICIES:
+        if store.get("policies", spec[0]) is None:
+            store.insert("policies", _policy_row(*spec))
+            added.append(spec[0])
+    return added
+
+
 def _seed_firm(store) -> None:
     for code, name, description in ACCOUNTS:
         kind = _TYPE_BY_DIGIT[code[0]]
         normal = _CONTRA.get(code) or ("debit" if kind in ("asset", "cogs", "expense") else "credit")
         store.insert("accounts", {"id": code, "code": code, "name": name, "type": kind, "normal": normal,
                                   "description": description})
-    for code, title, klass, threshold, unit, description in POLICIES:
-        store.insert("policies", {"id": code, "code": code, "title": title, "klass": klass, "description": description,
-                                  "threshold": threshold, "unit": unit, "enabled": True})
+    for spec in POLICIES:
+        store.insert("policies", _policy_row(*spec))
     for uid, name, email, role, title, client_id, initials, phone in USERS:
         store.insert("users", {"id": uid, "name": name, "email": email, "role": role, "title": title,
                                "client_id": client_id, "initials": initials, "phone": phone})
@@ -660,11 +678,11 @@ def _seed_kerrytown(b: _Builder) -> None:
         "owner_name": "Maya Okafor", "owner_email": "maya@kerrytowncoffee.example", "phone": "734-555-0142",
         "engagement": ENGAGEMENT, "controller_id": "U-001", "monthly_fee": 1450.00, "onboarded_at": KCR_ONBOARDED,
         "status": "active", "health": "good", "fiscal_year_end": "12-31",
-        "setup": [
-            {"key": "connect_bank", "label": "Connect your bank account", "done": True, "link": "/client/connect"},
+        "setup": [  # each link opens the Connect tab where the step is done
+            {"key": "connect_bank", "label": "Connect your bank account", "done": True, "link": "/client/connect#accounts"},
             {"key": "first_upload", "label": "Upload your first bill", "done": True, "link": "/client/documents"},
-            {"key": "meet_controller", "label": "Meet your controller", "done": True, "link": "/client/connect"},
-            {"key": "connect_billing", "label": "Connect billing system", "done": False, "link": "/client/connect"},
+            {"key": "meet_controller", "label": "Meet your controller", "done": True, "link": "/client/connect#meetings"},
+            {"key": "connect_billing", "label": "Connect billing system", "done": False, "link": "/client/connect#accounts"},
         ],
         "opening_bank_balance": KCR_OPENING_CASH,
     })
@@ -937,7 +955,7 @@ def _seed_kerrytown(b: _Builder) -> None:
         ("card", "Arbor Business Visa", "••0937", "connected", ("2026-11-30", 6, 0)),
         ("payroll", "PayPilot", "Payroll for 12 employees", "connected", ("2026-11-23", 7, 30)),
         ("pos", "Tillpoint POS", "Cafe registers and online orders", "connected", ("2026-11-30", 5, 45)),
-        ("billing", "InvoiceDock", "Wholesale invoicing - sign-in expired", "needs_attention", ("2026-11-18", 22, 10)),
+        ("billing", "InvoiceDock", "Wholesale invoicing", "needs_attention", ("2026-11-18", 22, 10)),  # sign-in expired
     ]:
         s.insert("connections", {"client_id": cid, "kind": kind, "provider": provider, "label": label,
                                  "status": status, "last_sync": _ts(*sync)})
@@ -1028,7 +1046,7 @@ def _seed_kerrytown_knowledge(b: _Builder, vendors: dict) -> None:
         label = f"{code} {_acct_name(s, code)}"
         rows = sorted((t for t in s.find("bank_txns", client_id=cid, status="matched") if phrase in t["description"]),
                       key=lambda t: t["date"])[:2]
-        cases = [("regression", f"{t['date']} {t['description']} {money(t['amount'])}", label) for t in rows]
+        cases = [("regression", f"{nice_date(t['date'])} {t['description']} {money(t['amount'])}", label) for t in rows]
         cases.append(("held_out", "An unrelated bank description must not trigger the rule", "not applied"))
         return cases
 
@@ -1256,12 +1274,12 @@ def _seed_summary_client(b: _Builder, spec: dict) -> None:
     s.insert("clients", {
         "id": cid, **spec["client"], "engagement": ENGAGEMENT, "controller_id": "U-001", "status": "active",
         "fiscal_year_end": "12-31",
-        "setup": [
-            {"key": "connect_bank", "label": "Connect your bank account", "done": True, "link": "/client/connect"},
+        "setup": [  # each link opens the Connect tab where the step is done
+            {"key": "connect_bank", "label": "Connect your bank account", "done": True, "link": "/client/connect#accounts"},
             {"key": "first_upload", "label": "Upload your first bill", "done": True, "link": "/client/documents"},
-            {"key": "meet_controller", "label": "Meet your controller", "done": True, "link": "/client/connect"},
+            {"key": "meet_controller", "label": "Meet your controller", "done": True, "link": "/client/connect#meetings"},
             {"key": "connect_billing", "label": "Connect billing system",
-             "done": any(c[0] == "billing" for c in spec["connections"]), "link": "/client/connect"},
+             "done": any(c[0] == "billing" for c in spec["connections"]), "link": "/client/connect#accounts"},
         ],
         "opening_bank_balance": opening["cash"],
     })

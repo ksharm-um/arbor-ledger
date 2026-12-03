@@ -5,6 +5,8 @@ Bill-to-Pay webhook that starts workflow 1.
 """
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile
 
 from . import accounting, closing, comms, decisions, documents, engine, runner, views
@@ -260,7 +262,8 @@ def business_change(payload: dict = Body(default={}), user: dict = Depends(clien
         "created_by": user["name"]})
     comms.post_message(_cid(user), "client", user["name"], f"Business change - {kind}: {details}", kind="request")
     log_event(client_id=_cid(user), actor_type="client", actor=user["name"], kind="message",
-              title=f"Business change reported: {kind}", detail=details[:240], client_visible=True)
+              title=f"{user['name']} reported a business change: {kind}", client_title=f"You reported a business change: {kind}",
+              detail=details[:240], client_visible=True)
     return business_change_out(row)
 
 
@@ -270,8 +273,9 @@ def pay_firm_invoice(invoice_id: str, user: dict = Depends(client_user)) -> dict
     if row.get("status") == "paid":
         raise HTTPException(status_code=409, detail="This invoice is already paid")
     row = store.update("firm_invoices", invoice_id, status="paid", paid_at=now_iso())
+    paid = f"{settings.firm_name} invoice {invoice_id}: {money(float(row['amount']))}"
     log_event(client_id=_cid(user), actor_type="client", actor=user["name"], kind="payment",
-              title=f"Paid {settings.firm_name} invoice {invoice_id}: {money(float(row['amount']))}",
+              title=f"{user['name']} paid {paid}", client_title=f"You paid {paid}",
               detail="Simulated payment - no real money moved.", client_visible=True)
     return firm_invoice_out(row)
 
@@ -279,9 +283,12 @@ def pay_firm_invoice(invoice_id: str, user: dict = Depends(client_user)) -> dict
 @router.post("/connections/{connection_id}/connect")
 def connect_account(connection_id: str, user: dict = Depends(client_user)) -> dict:
     row = _owned("connections", connection_id, user, "Connection")
-    row = store.update("connections", connection_id, status="connected", last_sync=now_iso())
+    # the status says what was wrong; a label from older data that still names the problem drops it once fixed
+    label = re.sub(r"\s+-\s+sign-in expired$", "", str(row.get("label") or ""), flags=re.IGNORECASE)
+    row = store.update("connections", connection_id, status="connected", last_sync=now_iso(), label=label)
     log_event(client_id=_cid(user), actor_type="client", actor=user["name"], kind="status",
-              title=f"Connected {row['provider']}", detail="Simulated connection.", client_visible=True)
+              title=f"{user['name']} connected {row['provider']}", client_title=f"You connected {row['provider']}",
+              detail="Simulated connection.", client_visible=True)
     setup = [dict(s) for s in (store.get("clients", _cid(user)).get("setup") or [])]
     if row.get("kind") == "billing":
         for step in setup:
@@ -296,7 +303,8 @@ def disconnect_account(connection_id: str, user: dict = Depends(client_user)) ->
     row = _owned("connections", connection_id, user, "Connection")
     row = store.update("connections", connection_id, status="disconnected")
     log_event(client_id=_cid(user), actor_type="client", actor=user["name"], kind="status",
-              title=f"Disconnected {row['provider']}", client_visible=True)
+              title=f"{user['name']} disconnected {row['provider']}", client_title=f"You disconnected {row['provider']}",
+              client_visible=True)
     return connection_out(row)
 
 
@@ -321,8 +329,9 @@ def sync_account(connection_id: str, user: dict = Depends(client_user)) -> dict:
                 "suggested_account": None, "explanation": None, "source": "bank_feed_sync"})
             added += 1
     row = store.update("connections", connection_id, last_sync=now_iso())
+    synced = f"{row['provider']}: {added} new transaction{'s' if added != 1 else ''}"
     log_event(client_id=_cid(user), actor_type="client", actor=user["name"], kind="status",
-              title=f"Synced {row['provider']}: {added} new transaction{'s' if added != 1 else ''}",
+              title=f"{user['name']} synced {synced}", client_title=f"You synced {synced}",
               detail="Mock bank feed." if added else "Already up to date.", client_visible=True)
     return {"connection": connection_out(row), "new_transactions": added}
 
@@ -347,7 +356,8 @@ def callback_request(payload: dict = Body(default={}), user: dict = Depends(clie
         raise HTTPException(status_code=422, detail="Tell us briefly what the call is about")
     message = comms.post_message(_cid(user), "client", user["name"], f"Please call me back: {reason}", kind="request")
     log_event(client_id=_cid(user), actor_type="client", actor=user["name"], kind="message",
-              title=f"Callback requested by {user['name']}", detail=reason[:240], client_visible=True)
+              title=f"Callback requested by {user['name']}", client_title="You asked for a callback",
+              detail=reason[:240], client_visible=True)
     return comms.message_out(message)
 
 

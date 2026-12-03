@@ -119,6 +119,7 @@ def doc_out(row: dict | None) -> dict | None:
         "flags": row.get("flags") or [],
         "url": f"/api/files/{row['id']}",
         "sample_id": row.get("sample_id"),
+        "txn_id": row.get("txn_id"),  # the bank line a requested receipt supports
     }
 
 

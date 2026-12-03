@@ -131,7 +131,7 @@ def book_meeting(client_id: str, start: str, topic: str, booked_by: str) -> dict
     topic = (topic or "").strip() or "Check-in"
     row = store.insert("meetings", {
         "client_id": client_id,
-        "title": f"{topic} with {controller['name']}",
+        "title": f"Call with {controller['name']}",  # the topic and the person each have their own field
         "start": slot["start"],
         "end": slot["end"],
         "with_name": controller["name"],
@@ -139,8 +139,10 @@ def book_meeting(client_id: str, start: str, topic: str, booked_by: str) -> dict
         "topic": topic,
         "created_at": now_iso(),
     })
-    log_event(client_id=client_id, actor_type="client" if booked_by != "client_relations" else "bot", actor=booked_by,
-              kind="message", title=f"Meeting booked: {row['title']}", detail=slot["label"], client_visible=True)
+    by_client = booked_by != "client_relations"
+    log_event(client_id=client_id, actor_type="client" if by_client else "bot", actor=booked_by,
+              kind="message", title=f"Meeting booked with {controller['name']}: {topic}", detail=slot["label"],
+              client_visible=True, client_title=f"You booked a call with {controller['name']}: {topic}" if by_client else None)
     return row
 
 
@@ -150,7 +152,8 @@ def cancel_meeting(meeting_id: str, cancelled_by: str) -> dict:
         raise KeyError(meeting_id)
     row = store.update("meetings", meeting_id, status="cancelled")
     log_event(client_id=row["client_id"], actor_type="client", actor=cancelled_by, kind="message",
-              title=f"Meeting cancelled: {row['title']}", client_visible=True)
+              title=f"Meeting cancelled: {row['title']}", client_title=f"You cancelled a meeting: {row['title']}",
+              client_visible=True)
     return row
 
 

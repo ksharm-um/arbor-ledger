@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
@@ -22,6 +23,7 @@ from .config import ROUTINES, settings
 from .store import store
 
 router = APIRouter()
+log = logging.getLogger("arbor.mcp")
 
 
 @router.get("/api/bot/tools")
@@ -43,8 +45,11 @@ async def call_tool(name: str, payload: dict = Body(default={}), caller: str = D
     bot = str(payload.get("bot") or "")
     if not workflow_id or not bot:
         raise HTTPException(status_code=422, detail="workflow_id and bot are required")
+    via = "native" if caller == "native" else "api"
+    if not store.get("workflows", workflow_id):  # answered like the brief: 404, and on the webhook log
+        raise HTTPException(status_code=404, detail=tools.log_unknown_workflow(via, name, workflow_id, status=404))
     args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
-    return await tools.call_tool(name, workflow_id=workflow_id, bot=bot, args=args, via="native" if caller == "native" else "api")
+    return await tools.call_tool(name, workflow_id=workflow_id, bot=bot, args=args, via=via)
 
 
 @router.post("/api/routines/{routine}/webhook")
@@ -86,10 +91,18 @@ def _mcp_tools() -> list[dict]:
     return out
 
 
+def _mcp_error(rid, code: int, message: str) -> dict:
+    return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
+
+
 async def _mcp_handle(message: dict, caller: str) -> dict | None:
     rid = message.get("id")
     method = message.get("method")
-    params = message.get("params") or {}
+    params = message.get("params")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        return _mcp_error(rid, -32602, "Invalid params: params must be an object")
 
     def ok(result: dict) -> dict:
         return {"jsonrpc": "2.0", "id": rid, "result": result}
@@ -111,7 +124,12 @@ async def _mcp_handle(message: dict, caller: str) -> dict | None:
         return ok({"tools": _mcp_tools()})
     if method == "tools/call":
         name = params.get("name")
-        args = dict(params.get("arguments") or {})
+        arguments = params.get("arguments")
+        if arguments is not None and not isinstance(arguments, dict):
+            return _mcp_error(rid, -32602, "Invalid params: arguments must be an object")
+        if not isinstance(name, str) or not name:
+            return _mcp_error(rid, -32602, "Invalid params: name must be the tool's name")
+        args = dict(arguments or {})
         workflow_id = str(args.pop("workflow_id", "") or "")
         if name == "get_brief":
             if not store.get("workflows", workflow_id):
@@ -141,7 +159,11 @@ async def mcp(request: Request, caller: str = Depends(bot_caller)):
     for message in batch:
         if not isinstance(message, dict):
             continue
-        reply = await _mcp_handle(message, caller)
+        try:
+            reply = await _mcp_handle(message, caller)
+        except Exception as exc:  # one bad message must not take the whole request (or the batch) down with a 500
+            log.exception("MCP message failed")
+            reply = _mcp_error(message.get("id"), -32603, f"Internal error: {type(exc).__name__}")
         if reply is not None:
             responses.append(reply)
     if not responses:

@@ -7,13 +7,16 @@ lived-in on first load. Everything is fictional.
 """
 from __future__ import annotations
 
+import logging
 import shutil
 from datetime import datetime, timedelta
 
 from . import engine, seed
 from .config import VAULT_DIR, settings
 from .store import store
-from .util import money, stable_hash
+from .util import money, nice_date, stable_hash
+
+log = logging.getLogger("arbor.store")
 
 
 def _plus(ts: str, seconds: int) -> str:
@@ -24,10 +27,11 @@ def _plus(ts: str, seconds: int) -> str:
 
 
 def _event(ts: str, wf: dict, actor_type: str, actor: str, kind: str, title: str, detail: str = "", *, to_bot=None,
-           tool=None, verdict=None, refs=None, client_visible=False) -> None:
+           tool=None, verdict=None, refs=None, client_visible=False, client_title=None, waiting_on="bots") -> None:
     store.insert("events", {"ts": ts, "workflow_id": wf["id"], "client_id": wf["client_id"], "actor_type": actor_type,
                             "actor": actor, "kind": kind, "title": title, "detail": detail, "to_bot": to_bot, "tool": tool,
-                            "verdict": verdict, "evidence_refs": refs or [], "client_visible": client_visible, "meta": {"seed": True}})
+                            "verdict": verdict, "evidence_refs": refs or [], "client_visible": client_visible, "meta": {"seed": True},
+                            "client_title": client_title if client_visible else None, "waiting_on": waiting_on})
 
 
 def _approval(wf: dict, kind: str, audience: str, klass: str, title: str, summary: str, policy: str, requested_by: str,
@@ -88,8 +92,9 @@ def _historical_workflow(bill: dict, index: int) -> None:
             "result_summary": summaries.get(stage, "Workflow completed"), "instruction": None})
         parent = task["id"]
     refs = [x for x in (bill.get("document_id"), bill["id"], bill.get("entry_id")) if x]
-    _event(created, wf, "client", owner, "upload", f"Document uploaded: {bill['vendor_name']} invoice {bill['invoice_number']}",
-           "Sent to Document Intelligence.", refs=refs, client_visible=True)
+    _event(created, wf, "client", owner, "upload", f"{owner} uploaded the {bill['vendor_name']} invoice {bill['invoice_number']}",
+           "Sent to Document Intelligence.", refs=refs, client_visible=True,
+           client_title=f"You uploaded the {bill['vendor_name']} invoice {bill['invoice_number']}")
     _event(_plus(created, 35), wf, "bot", "document_intelligence", "tool_call",
            f"Extracted {bill['vendor_name']} invoice {bill['invoice_number']}: {money(amount)}", "Confidence 97%.",
            tool="submit_extraction", refs=refs)
@@ -110,7 +115,8 @@ def _historical_workflow(bill: dict, index: int) -> None:
                         "Re-coded after checking the invoice." if corrected else None)
         approvals["journal_entry_review"] = row["id"]
         _event(requested, wf, "bot", "controller", "guardrail", "Flagged for employee review",
-               "No approved rule covers this vendor and amount.", tool="review_proposal", verdict="B", refs=refs)
+               "No approved rule covers this vendor and amount.", tool="review_proposal", verdict="B", refs=refs,
+               waiting_on="employee")
         _event(decided, wf, "employee", controller, "decision",
                f"{controller} {'corrected the entry' if corrected else 'approved the entry as proposed'}",
                f"{bill['vendor_name']} {money(amount)} to {category}.", verdict="B", refs=[row["id"]])
@@ -124,11 +130,12 @@ def _historical_workflow(bill: dict, index: int) -> None:
     ctx["approvals"] = approvals
     store.update("workflows", wf["id"], context=ctx)
     _event(_plus(paid, -120), wf, "client", owner, "decision", f"{owner} authorized {money(amount)} to {bill['vendor_name']}",
-           verdict="C", refs=[row["id"]], client_visible=True)
+           verdict="C", refs=[row["id"]], client_visible=True,
+           client_title=f"You authorized {money(amount)} to {bill['vendor_name']}")
     _event(paid, wf, "bot", "cash_operations", "payment", f"Paid {bill['vendor_name']} {money(amount)} ({bill.get('payment_ref')})",
-           f"Authorized by {owner}. Simulated settlement.", tool="execute_payment", refs=refs, client_visible=True)
+           "Simulated settlement.", tool="execute_payment", refs=refs, client_visible=True)
     _event(_plus(paid, 90), wf, "bot", "chief_of_staff", "status", f"Workflow completed: {wf['title']}",
-           f"Booked to {category}; paid {bill.get('payment_ref')}.")
+           f"Booked to {category}; paid {bill.get('payment_ref')}.", waiting_on=None)
 
 
 def build(target=store) -> None:
@@ -155,25 +162,28 @@ def build(target=store) -> None:
             requested = f"{txn['date']}T16:20:00-05:00"
             target.insert("approvals", {
                 "workflow_id": None, "client_id": client_id, "kind": "missing_document", "audience": "client",
-                "title": f"Receipt needed: {money(abs(float(txn['amount'])))} on {txn['date']}",
+                "title": f"Receipt needed: {money(abs(float(txn['amount'])))} on {nice_date(txn['date'])}",
                 "summary": (f"We booked \"{txn['description']}\" ({money(abs(float(txn['amount'])))}) from the bank feed but have "
                             "no receipt or invoice for it. A photo or PDF is enough."),
                 "recommendation": "Upload the receipt so the expense is supported if anyone ever asks.",
                 "impact": "Without it the expense stays booked but is flagged as unsupported.",
-                "policy": "Source-linked entries: every number links to its source document",
+                "policy": "POL-C3 Client input on unexplained items",  # information from the client, not an authorization
                 "guardrail_class": "C", "status": "pending", "requested_by": "client_relations", "requested_at": requested,
                 "decided_by": None, "decided_at": None, "decision_note": None,
                 "evidence": [{"type": "bank_txn", "id": txn["id"], "label": txn["description"],
-                              "detail": f"{txn['date']} - {money(float(txn['amount']))}"}],
+                              "detail": f"{nice_date(txn['date'])} - {money(float(txn['amount']))}"}],
                 "action": {"type": "provide_document", "description": "Attach the receipt to this transaction",
                            "payload": {"txn_id": txn["id"]}, "hash": stable_hash({"txn_id": txn["id"]})},
                 "action_version": 1, "options": [], "amount": abs(float(txn["amount"])), "due_date": None, "decision": None,
                 "stage": None})
+            owner = target.get("clients", client_id).get("owner_name") or "the client"
+            receipt = f"{money(abs(float(txn['amount'])))} on {nice_date(txn['date'])}"
             target.insert("events", {"ts": requested, "workflow_id": None, "client_id": client_id, "actor_type": "bot",
                                      "actor": "client_relations", "kind": "approval",
-                                     "title": "We asked you for a missing receipt", "detail": txn["description"],
+                                     "title": f"Asked {owner} for a missing receipt: {receipt}",
+                                     "client_title": "We asked you for a missing receipt", "detail": txn["description"],
                                      "to_bot": None, "tool": None, "verdict": "C", "evidence_refs": [txn["id"]],
-                                     "client_visible": True, "meta": {"seed": True}})
+                                     "client_visible": True, "meta": {"seed": True}, "waiting_on": "client"})
 
 
 def _seed_everything() -> None:
@@ -183,17 +193,64 @@ def _seed_everything() -> None:
     store.flush()
 
 
-def ensure_loaded() -> None:
-    """Boot: load the workbook, or create it from the fictional dataset on first run."""
-    if store.exists():
+class WorkbookUnreadable(RuntimeError):
+    """The workbook exists but cannot be read and there is no readable last good copy: refuse to start."""
+
+
+def _keep_aside(path) -> str:
+    """Copy an unreadable file to <name>.unreadable-<time>.xlsx so nothing is lost; returns the copy's name."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    kept = path.with_name(f"{path.stem}.unreadable-{stamp}{path.suffix}")
+    shutil.copy2(path, kept)
+    return kept.name
+
+
+def _restore_last_good(target, reason: str) -> bool:
+    """Load the last good copy, keep any unreadable workbook beside it, and put the copy back in place."""
+    backup = target.backup_path
+    if not backup.exists():
+        return False
+    try:
+        target.load(backup)
+    except Exception as exc:
+        log.error("the last good copy %s cannot be read either (%r)", backup, exc)
+        return False
+    if not target.all("clients"):
+        return False
+    if target.path.exists():
+        reason += f"; the unreadable file was kept as {_keep_aside(target.path)}"
+    shutil.copyfile(backup, target.path)  # rewrite in place (no rename: see Store._write_workbook)
+    log.error("restored %s from its last good copy %s (%s)", target.path.name, backup.name, reason)
+    return True
+
+
+def ensure_loaded(target=store) -> None:
+    """Boot: load the workbook, else its last good copy. The demo dataset is created only when neither exists.
+
+    An unreadable workbook is never overwritten: without a readable last good copy the app refuses to start.
+    """
+    if target.exists():
         try:
-            store.load()
+            target.load()
         except Exception as exc:
-            print(f"[arbor] could not read {store.path} ({exc!r}); rebuilding the demo dataset")
-    if not store.all("clients"):
+            log.error("could not read %s (%r)", target.path, exc)
+            if not _restore_last_good(target, f"the workbook could not be read: {exc!r}"):
+                raise WorkbookUnreadable(
+                    f"Arbor Ledger cannot read its workbook {target.path} ({exc!r}) and has no readable last good copy "
+                    f"({target.backup_path.name}). Nothing was overwritten. Restore the file from a backup, or move it out "
+                    f"of {target.path.parent} and start again to rebuild the demo dataset.") from exc
+    elif target.backup_path.exists() and not _restore_last_good(target, "the workbook was missing"):
+        log.error("kept the unreadable last good copy as %s", _keep_aside(target.backup_path))
+    if not target.all("clients"):
+        if target is not store:
+            raise WorkbookUnreadable(f"{target.path} holds no clients")
         print("[arbor] seeding the fictional demo dataset ...")
         _seed_everything()
         print(f"[arbor] seeded {len(store.all('journal_entries'))} journal entries for {len(store.all('clients'))} clients")
+        return
+    added = seed.add_missing_policies(target)
+    if added:
+        log.warning("added policies the workbook did not have yet: %s", ", ".join(added))
 
 
 def reset_all() -> None:

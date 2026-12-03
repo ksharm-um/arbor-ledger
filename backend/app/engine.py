@@ -43,20 +43,33 @@ DEFS: dict[str, dict] = {
             ("adjust", "Adjust", "accounting"),
             ("review", "Review", "controller"),
             ("signoff", "Sign-off", "employee"),
-            ("publish", "Publish", "client_relations"),
+            ("publish", "Publish", "controller"),
             ("learn", "Learn", "learning"),
         ],
     },
 }
 
-# which bot takes the turn at each stage ("execute" is run by backend code but requested by Cash Operations)
+# which bot takes the turn at each stage ("execute" is run by backend code but requested by Cash Operations).
+# The close's publish stage belongs to the Controller (publish_close_package); once the period is locked,
+# Client Relations sends the client summary in the same stage (see acting_bot).
 STAGE_BOT: dict[str, dict[str, str]] = {
     AP: {"extract": "document_intelligence", "classify": "accounting", "review": "controller",
          "authorize": "cash_operations", "execute": "cash_operations", "sync": "client_relations",
          "learn": "learning", "wrapup": "chief_of_staff"},
     CLOSE: {"kickoff": "chief_of_staff", "reconcile": "accounting", "explain": "client_relations",
-            "adjust": "accounting", "review": "controller", "publish": "client_relations", "learn": "learning",
+            "adjust": "accounting", "review": "controller", "publish": "controller", "learn": "learning",
             "wrapup": "chief_of_staff"},
+}
+
+# what the work of each stage is, for handoff lines ("Cash Operations moved on to paying the bill")
+STAGE_WORK: dict[str, dict[str, str]] = {
+    AP: {"extract": "reading the invoice", "classify": "booking the bill", "review": "reviewing the entry",
+         "authorize": "preparing the payment", "execute": "paying the bill", "sync": "telling the client",
+         "learn": "learning from the decision", "wrapup": "closing out the workflow"},
+    CLOSE: {"kickoff": "planning the close", "reconcile": "reconciling the bank", "explain": "collecting the client's answers",
+            "adjust": "proposing the adjusting entries", "review": "running the close checks", "signoff": "the sign-off",
+            "publish": "publishing the package", "learn": "learning from the client's answers",
+            "wrapup": "closing out the workflow"},
 }
 
 TASK_TITLES: dict[str, dict[str, str]] = {
@@ -76,7 +89,7 @@ TASK_TITLES: dict[str, dict[str, str]] = {
         "explain": "Collect the client's explanations for unknown transactions",
         "adjust": "Categorize explained items and propose adjusting entries",
         "review": "Run close checks and variance analysis; prepare the sign-off package",
-        "publish": "Publish the statement package and plain-English summary to the client",
+        "publish": "Publish the signed-off package; Client Relations then sends the client the plain-English summary",
         "learn": "Turn the client's explanation into a tested, scoped rule",
         "wrapup": "Close out the workflow and summarize",
     },
@@ -147,7 +160,7 @@ def set_step(workflow_id: str, key: str, status: str, *, summary: str | None = N
         s["status"] = status
         if status in ("running", "waiting", "blocked") and not s.get("started_at"):
             s["started_at"] = now
-        if status in ("done", "skipped", "failed"):
+        if status in ("done", "skipped", "failed", "rejected", "cancelled"):
             s["started_at"] = s.get("started_at") or now
             s["finished_at"] = now
         if status in ("running", "pending"):
@@ -191,12 +204,12 @@ def advance(workflow_id: str, to_stage: str, *, summary: str | None = None, note
     if from_stage in keys:
         set_step(workflow_id, from_stage, "skipped" if skip else "done", summary=summary)
     prev_task = set_task(workflow_id, from_stage, "completed", summary) if from_stage else None
-    from_bot = ((ctx.get("step_overrides") or {}).get(from_stage)) or STAGE_BOT.get(wf["type"], {}).get(from_stage)
-    to_bot = ((ctx.get("step_overrides") or {}).get(to_stage)) or STAGE_BOT.get(wf["type"], {}).get(to_stage)
+    from_bot = acting_bot(wf)  # who was acting (step overrides and the close's two-part publish included)
+    to_bot = acting_bot({**wf, "stage": to_stage, "context": ctx})
     if to_stage in keys:
         set_step(workflow_id, to_stage, "running")
     ctx["rev"] = int(ctx.get("rev") or 0) + 1
-    ctx["last_bot"] = acting_bot(wf) or from_bot
+    ctx["last_bot"] = from_bot
     wf = touch(workflow_id, stage=to_stage, status="running", context=ctx, error=None)
     next_task = set_task(workflow_id, to_stage, "running")
     if to_bot and log_handoff:
@@ -204,13 +217,24 @@ def advance(workflow_id: str, to_stage: str, *, summary: str | None = None, note
         log_event(
             workflow_id=workflow_id, client_id=wf["client_id"],
             actor_type="bot" if bots.is_bot(actor) else "system", actor=actor, kind="handoff",
-            title=f"{bots.bot_name(actor) if bots.is_bot(actor) else settings.firm_name} handed off to {bots.bot_name(to_bot)}",
+            title=handoff_title(wf["type"], from_bot, to_bot, to_stage),
             detail=note or summary or "", to_bot=to_bot, evidence_refs=_evidence_refs(ctx),
             meta={"client_id": wf["client_id"], "task_id": (next_task or {}).get("id"),
                   "parent_task_id": (prev_task or {}).get("id"), "status": "running", "result": summary,
                   "policy_version": ctx.get("policy_version")},
         )
     return wf
+
+
+def handoff_title(wf_type: str, from_bot: str | None, to_bot: str, to_stage: str) -> str:
+    """'Accounting handed off to Controller'; one bot keeping the work: 'Cash Operations moved on to paying the bill';
+    after a person's decision (no bot handing off): 'Controller started publishing the package'."""
+    work = STAGE_WORK.get(wf_type, {}).get(to_stage) or to_stage
+    if not bots.is_bot(from_bot):
+        return f"{bots.bot_name(to_bot)} started {work}"
+    if from_bot == to_bot:
+        return f"{bots.bot_name(from_bot)} moved on to {work}"
+    return f"{bots.bot_name(from_bot)} handed off to {bots.bot_name(to_bot)}"
 
 
 def wait_for(workflow_id: str, who: str, *, summary: str | None = None) -> dict:
@@ -242,12 +266,19 @@ def resume(workflow_id: str, *, stage: str | None = None, instruction: str | Non
     stage = stage or wf.get("stage")
     keys = step_keys(wf)
     if stage in keys:
-        # steps after the resumed stage go back to pending (used when a human returns work to the bots)
+        # steps after the resumed stage go back to pending (used when a human returns work to the bots); a step
+        # before it that is still open (a forward jump) is finished, so the rail never shows two live steps
         idx = keys.index(stage)
+        now = now_iso()
         steps = [dict(s) for s in get(workflow_id).get("steps") or []]
         for i, s in enumerate(steps):
             if i > idx and s["status"] not in ("pending",):
                 s.update(status="pending", started_at=None, finished_at=None, summary=None, waiting_on=None)
+            elif i < idx and s["status"] in ("running", "waiting", "blocked"):
+                s.update(status="done", finished_at=now, waiting_on=None)
+                task = task_for(workflow_id, s["key"])
+                if task and task.get("status") not in ("completed", "validated", "executed"):
+                    store.update("tasks", task["id"], status="completed", updated_at=now)
         touch(workflow_id, steps=steps)
         set_step(workflow_id, stage, "running")
     set_task(workflow_id, stage, "running")
@@ -266,13 +297,13 @@ def to_wrapup(workflow_id: str, summary: str) -> dict:
     set_task(workflow_id, wf.get("stage"), "completed", summary)
     ctx = context(get(workflow_id))
     ctx["rev"] = int(ctx.get("rev") or 0) + 1
-    from_bot = STAGE_BOT.get(wf["type"], {}).get(wf.get("stage")) or "system"
+    from_bot = acting_bot(wf) or "system"
     ctx["last_bot"] = from_bot
     wf = touch(workflow_id, stage="wrapup", status="running", context=ctx)
     set_task(workflow_id, "wrapup", "running")
-    log_event(workflow_id=workflow_id, client_id=wf["client_id"], actor_type="bot", actor=from_bot, kind="handoff",
-              title=f"{bots.bot_name(from_bot)} handed off to Chief of Staff", detail=summary,
-              to_bot="chief_of_staff", evidence_refs=_evidence_refs(ctx))
+    log_event(workflow_id=workflow_id, client_id=wf["client_id"], actor_type="bot" if bots.is_bot(from_bot) else "system",
+              actor=from_bot, kind="handoff", title=handoff_title(wf["type"], from_bot, "chief_of_staff", "wrapup"),
+              detail=summary, to_bot="chief_of_staff", evidence_refs=_evidence_refs(ctx))
     return wf
 
 
@@ -292,12 +323,13 @@ def complete(workflow_id: str, summary: str, actor: str = "chief_of_staff") -> d
 
 
 def finish(workflow_id: str, status: str, summary: str, *, actor_type: str = "system", actor: str = "system",
-           client_visible: bool = False) -> dict:
-    """Terminal non-success end: failed | rejected | cancelled."""
+           client_visible: bool = False, client_title: str | None = None) -> dict:
+    """Terminal non-success end: failed | rejected | cancelled. The stopped step says which (only a real failure is
+    'failed')."""
     wf = get(workflow_id)
     stage = wf.get("stage")
     if stage in step_keys(wf):
-        set_step(workflow_id, stage, "failed", summary=summary)
+        set_step(workflow_id, stage, status if status in ("rejected", "cancelled") else "failed", summary=summary)
     for task in store.find("tasks", workflow_id=workflow_id):
         if task.get("status") not in ("completed", "validated", "executed"):
             store.update("tasks", task["id"], status="failed", updated_at=now_iso(), result_summary=summary)
@@ -310,7 +342,8 @@ def finish(workflow_id: str, status: str, summary: str, *, actor_type: str = "sy
     wf = touch(workflow_id, status=status, error=summary if status == "failed" else None, context=ctx,
                lease_owner=None, lease_expires_at=None)
     log_event(workflow_id=workflow_id, client_id=wf["client_id"], actor_type=actor_type, actor=actor, kind="status",
-              title=f"Workflow {status}: {wf['title']}", detail=summary, client_visible=client_visible)
+              title=f"Workflow {status}: {wf['title']}", detail=summary, client_visible=client_visible,
+              client_title=client_title)
     return wf
 
 
@@ -348,8 +381,8 @@ def create_ap_workflow(client_id: str, doc: dict, created_by: str) -> dict:
     store.update("documents", doc["id"], workflow_id=wf["id"])
     _create_tasks(wf, "extract")
     log_event(workflow_id=wf["id"], client_id=client_id, actor_type="client", actor=created_by, kind="upload",
-              title=f"Document uploaded: {doc['filename']}", detail="Sent to Document Intelligence.",
-              evidence_refs=[doc["id"]], client_visible=True)
+              title=f"{created_by} uploaded {doc['filename']}", client_title=f"You uploaded {doc['filename']}",
+              detail="Sent to Document Intelligence.", evidence_refs=[doc["id"]], client_visible=True)
     log_event(workflow_id=wf["id"], client_id=client_id, kind="system",
               title=f"Workflow {wf['id']} created - tasks queued for the bot workforce",
               detail="Bill to Pay: extract, classify, review, authorize, execute, sync, learn.")
@@ -396,7 +429,8 @@ def create_close_workflow(client_id: str, period: str, created_by: str) -> dict:
 def create_approval(*, wf: dict | None, client_id: str, kind: str, audience: str, klass: str, title: str, summary: str,
                     recommendation: str, impact: str, policy: str, evidence: list[dict], action_type: str,
                     action_description: str, payload: dict, requested_by: str, amount: float | None = None,
-                    due_date: str | None = None, options: list[dict] | None = None, log: bool = True) -> dict:
+                    due_date: str | None = None, options: list[dict] | None = None, log: bool = True,
+                    client_title: str | None = None) -> dict:
     """Evidence, recommendation, impact, policy and the exact action (hash-bound) for a human to decide."""
     payload = dict(payload)
     action_hash = stable_hash({"type": action_type, "payload": payload})
@@ -424,5 +458,7 @@ def create_approval(*, wf: dict | None, client_id: str, kind: str, audience: str
         log_event(workflow_id=wf["id"] if wf else None, client_id=client_id,
                   actor_type="bot" if bots.is_bot(requested_by) else "system", actor=requested_by, kind="approval",
                   title=f"Decision requested: {title}", detail=summary, verdict=klass,
-                  evidence_refs=[e["id"] for e in evidence if e.get("id")], client_visible=audience == "client")
+                  evidence_refs=[e["id"] for e in evidence if e.get("id")], client_visible=audience == "client",
+                  client_title=client_title or (f"We need your decision: {title}" if audience == "client" else None),
+                  waiting_on=audience if audience in ("employee", "client") else None)
     return row

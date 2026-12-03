@@ -6,6 +6,7 @@ from datetime import datetime
 
 from .config import BOTS_DIR, settings
 from .store import store
+from .util import today as demo_today
 
 BOT_META: list[dict] = [
     dict(id="chief_of_staff", number="01", name="Chief of Staff", role="Orchestrator",
@@ -134,11 +135,15 @@ def bot_out(bot_id: str, task_out=None) -> dict:
 
     info = _BY_ID[bot_id]
     tasks = store.find("tasks", bot=bot_id)
-    active_ids = {w["id"] for w in store.all("workflows") if w.get("status") in ACTIVE_WF}
-    queued = [t for t in tasks if t.get("status") == "queued" and t.get("workflow_id") in active_ids]
+    workflows = store.all("workflows")
+    active_ids = {w["id"] for w in workflows if w.get("status") in ACTIVE_WF}
+    # the queue is work the bots can get on with: later steps of a workflow that waits on a person (a decision, a
+    # block, a pause) are not queued for anyone yet
+    moving_ids = {w["id"] for w in workflows if w.get("status") in ("queued", "running")}
+    queued = [t for t in tasks if t.get("status") == "queued" and t.get("workflow_id") in moving_ids]
     running = [t for t in tasks if t.get("status") == "running" and t.get("workflow_id") in active_ids]
     done = [t for t in tasks if t.get("status") in ("completed", "validated", "executed")]
-    today = datetime.now().astimezone().date().isoformat()
+    today = demo_today()  # the demo clock's day, like every timestamp the tasks carry
     durations: list[float] = []
     for wf in store.all("workflows"):
         for step in wf.get("steps") or []:

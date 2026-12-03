@@ -3,7 +3,9 @@
 Design (blueprint section 07):
   * The workbook is the single source of truth. It is loaded into memory at boot.
   * Every mutation goes through this module under one lock ("single writer"); a background
-    writer thread rewrites the whole workbook when something changed.
+    writer thread rewrites the whole workbook when something changed. Saves are serialized, and each
+    save also refreshes a last good copy (arbor_ledger.bak.xlsx), so a crash in the middle of a rewrite
+    never costs more than the last few changes.
   * Bots never touch this module directly - they call tools, tools call services, services
     call the store ("no direct bot writes").
   * A derived "general_ledger" sheet (one row per journal line) is written for humans opening
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import threading
 import time
@@ -23,6 +26,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from openpyxl import Workbook, load_workbook
+
+log = logging.getLogger("arbor.store")
 
 # table -> (id prefix, zero-pad width, first number, columns, json columns)
 TABLES: dict[str, dict[str, Any]] = {
@@ -62,9 +67,10 @@ TABLES: dict[str, dict[str, Any]] = {
         "id", "client_id", "kind", "memo", "debit_account", "credit_account", "amount", "active", "rationale"]),
     "firm_invoices": dict(prefix="FI", width=4, start=1, json=set(), columns=[
         "id", "client_id", "period", "description", "amount", "status", "due_date", "paid_at"]),
+    # txn_id: the bank line a requested receipt supports
     "documents": dict(prefix="DOC", width=4, start=1001, json={"extracted", "flags"}, columns=[
         "id", "client_id", "filename", "mime", "size", "path", "uploaded_by", "uploaded_at", "kind", "status",
-        "extracted", "workflow_id", "flags", "text", "sample_id"]),
+        "extracted", "workflow_id", "flags", "text", "sample_id", "txn_id"]),
     "close_periods": dict(prefix="CLOSE", width=3, start=1, json={
         "checklist", "exceptions", "variances", "adjusting_entry_ids", "reconciliation", "commentary", "package"},
         columns=["id", "client_id", "period", "status", "workflow_id", "checklist", "exceptions", "variances",
@@ -77,9 +83,11 @@ TABLES: dict[str, dict[str, Any]] = {
     "tasks": dict(prefix="TSK", width=5, start=1, json=set(), columns=[
         "id", "workflow_id", "client_id", "bot", "stage", "title", "status", "parent_task_id", "attempts",
         "lease_expires_at", "created_at", "updated_at", "result_summary", "instruction"]),
+    # title = the firm's voice; client_title = the client's voice (client-visible events); waiting_on = whose move
+    # it is after the event: bots | employee | client | blocked | None
     "events": dict(prefix="EVT", width=6, start=1, json={"evidence_refs", "meta"}, columns=[
         "id", "ts", "workflow_id", "client_id", "actor_type", "actor", "kind", "title", "detail", "to_bot", "tool",
-        "verdict", "evidence_refs", "client_visible", "meta"]),
+        "verdict", "evidence_refs", "client_visible", "meta", "client_title", "waiting_on"]),
     "approvals": dict(prefix="APR", width=4, start=1, json={"evidence", "action", "options", "decision"}, columns=[
         "id", "workflow_id", "client_id", "kind", "audience", "title", "summary", "recommendation", "impact",
         "policy", "guardrail_class", "status", "requested_by", "requested_at", "decided_by", "decided_at",
@@ -117,6 +125,7 @@ class Store:
     def __init__(self, path: Path):
         self.path = Path(path)
         self._lock = threading.RLock()
+        self._save_lock = threading.Lock()  # one workbook save at a time (writer thread and request threads)
         self._data: dict[str, list[dict]] = {t: [] for t in TABLES}
         self._index: dict[str, dict[str, dict]] = {t: {} for t in TABLES}
         self._counters: dict[str, int] = {}
@@ -130,15 +139,21 @@ class Store:
     def exists(self) -> bool:
         return self.path.exists()
 
-    def load(self) -> None:
-        """Read the workbook into memory (no-op if the file does not exist)."""
+    @property
+    def backup_path(self) -> Path:
+        """The last good copy, rewritten after every successful save: data/arbor_ledger.bak.xlsx."""
+        return self.path.with_name(f"{self.path.stem}.bak{self.path.suffix}")
+
+    def load(self, path: Path | None = None) -> None:
+        """Read the workbook (or the given copy of it) into memory (no-op if the file does not exist)."""
+        source = Path(path) if path else self.path
         with self._lock:
             self._data = {t: [] for t in TABLES}
             self._index = {t: {} for t in TABLES}
             self._counters = {}
-            if not self.path.exists():
+            if not source.exists():
                 return
-            wb = load_workbook(self.path, read_only=True, data_only=True)
+            wb = load_workbook(source, read_only=True, data_only=True)
             for table, spec in TABLES.items():
                 if table not in wb.sheetnames:
                     continue
@@ -177,8 +192,27 @@ class Store:
             self._dirty = False
             return {t: [dict(r) for r in rows] for t, rows in self._data.items()}
 
+    def workbook_bytes(self) -> bytes:
+        """The workbook as the data stands now, built in memory (Firm admin's download). Never the file on disk, which
+        the writer may be rewriting at that moment; the pending save is left as it is."""
+        with self._lock:
+            snap = {t: [dict(r) for r in rows] for t, rows in self._data.items()}
+        return self._render(snap)
+
     def _write_workbook(self) -> None:
-        snap = self._snapshot()
+        data = self._render(self._snapshot())
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Build the whole workbook in memory, then write it in one go. (Rename-into-place makes file-sync
+        # services such as iCloud Drive keep "arbor_ledger 2.xlsx" conflict copies when the repo lives in a
+        # synced folder, so the file is rewritten in place instead.) The same bytes then refresh the last good
+        # copy: while the workbook is being rewritten the copy still holds the previous save, and while the copy
+        # is being rewritten the workbook is already complete, so one of the two is always readable.
+        self._write_file(self.path, data)
+        self._write_file(self.backup_path, data)
+        self.last_saved_at = time.time()
+
+    def _render(self, snap: dict[str, list[dict]]) -> bytes:
+        """A snapshot of the tables (plus the derived general_ledger sheet) as .xlsx bytes."""
         wb = Workbook(write_only=True)
         accounts = {a["code"]: a["name"] for a in snap.get("accounts", [])}
         for table, spec in TABLES.items():
@@ -205,27 +239,28 @@ class Store:
                     je.get("source_type"), je.get("source_id"), je.get("workflow_id"), je.get("created_by"),
                     je.get("approved_by"),
                 ])
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        # Build the whole workbook in memory, then write it in one go. (Rename-into-place makes file-sync
-        # services such as iCloud Drive keep "arbor_ledger 2.xlsx" conflict copies when the repo lives in a
-        # synced folder, so the file is rewritten in place instead.)
         buffer = io.BytesIO()
         wb.save(buffer)
-        with open(self.path, "wb") as handle:
-            handle.write(buffer.getvalue())
+        return buffer.getvalue()
+
+    @staticmethod
+    def _write_file(path: Path, data: bytes) -> None:
+        with open(path, "wb") as handle:
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        self.last_saved_at = time.time()
 
     def flush(self) -> None:
-        """Synchronously write the workbook if anything changed."""
-        if self._dirty:
+        """Synchronously write the workbook if anything changed (one save at a time)."""
+        with self._save_lock:
+            if not self._dirty:
+                return
             try:
                 self._write_workbook()
             except Exception as exc:  # keep serving from memory; retry on next tick
                 with self._lock:
                     self._dirty = True
-                print(f"[store] workbook write failed: {exc!r}")
+                log.error("workbook write failed: %r", exc)
 
     def start_writer(self, interval: float = 0.8) -> None:
         if self._writer and self._writer.is_alive():
