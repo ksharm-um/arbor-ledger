@@ -42,7 +42,7 @@ interface ApiState<T> {
   data: T | undefined;
   /** deps key the data was fetched for; null until the first successful load */
   dataKey: string | null;
-  error: Error | null;
+  error: { key: string; value: Error } | null;
   loading: boolean;
   refreshing: boolean;
 }
@@ -136,8 +136,8 @@ export function useApi<T>(fetcher: () => Promise<T>, opts: UseApiOptions = {}): 
           return prev.loading || prev.refreshing ? { ...prev, loading: false, refreshing: false } : prev;
         }
         const error = toError(err);
-        if (prev.data === undefined && prev.error && prev.error.message === error.message && !prev.loading) return prev;
-        return { data: undefined, dataKey: null, error, loading: false, refreshing: false };
+        if (prev.error?.key === key && prev.error.value.message === error.message && !prev.loading) return prev;
+        return { data: undefined, dataKey: null, error: { key, value: error }, loading: false, refreshing: false };
       });
     } finally {
       inFlight.current -= 1;
@@ -214,12 +214,14 @@ export function useApi<T>(fetcher: () => Promise<T>, opts: UseApiOptions = {}): 
   const stale = state.data !== undefined && state.dataKey !== depsKey;
   // with keepPrevious=false the previous result is hidden as soon as the deps change
   const hidePrevious = enabled && stale && !keepPrevious;
-  const nothingYet = state.dataKey === null && state.error === null;
+  // A failed request belongs to its own deps, even before the next load effect runs.
+  const error = state.error?.key === depsKey ? state.error.value : null;
+  const nothingYet = state.dataKey === null && error === null;
   const loading = enabled && (hidePrevious || state.loading || nothingYet);
 
   return {
     data: hidePrevious ? undefined : state.data,
-    error: state.error,
+    error,
     loading,
     refreshing: enabled && !loading && (state.refreshing || stale),
     refresh,
