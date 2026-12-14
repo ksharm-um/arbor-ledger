@@ -131,7 +131,11 @@ const MONTH_CELL = "min-w-0 bg-surface px-4 py-4 sm:px-5";
 
 /** Revenue / costs / profit / margin of the selected month, straight from that month's P&L. */
 function MonthNumbers({ period }: { period: string | undefined }) {
-  const { data: pnl, error, loading, refresh } = useApi(() => clientApi.pnl(period), { deps: [period], topics: ["finance"] });
+  const { data: pnl, error, loading, refresh } = useApi(() => clientApi.pnl(period), {
+    deps: [period],
+    topics: ["finance"],
+    keepPrevious: false,
+  });
   if (loading && !pnl) {
     return (
       <div className={MONTH_GRID} role="status" aria-busy="true">
