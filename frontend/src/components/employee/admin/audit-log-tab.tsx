@@ -210,11 +210,12 @@ export function AuditLogTab() {
   const [kind, setKind] = useState("");
   const [clientId, setClientId] = useState("");
   const [query, setQuery] = useState("");
-  const needle = useDebounced(query, 150).trim().toLowerCase();
+  const debouncedQuery = useDebounced(query, 150);
+  const needle = debouncedQuery.trim().toLowerCase();
 
   const audit = useApi(
     () => employeeApi.audit({ limit: LIMIT, kind: kind || undefined, client_id: clientId || undefined }),
-    { deps: [kind, clientId], topics: ["activity"] },
+    { deps: [kind, clientId], topics: ["activity"], keepPrevious: false },
   );
   const clients = useApi(() => employeeApi.clients(), { topics: [], pollMs: 0 });
 
@@ -227,6 +228,7 @@ export function AuditLogTab() {
   );
   const filtered = Boolean(kind || clientId || needle);
   const total = audit.data?.length ?? 0;
+  const canExport = rows.length > 0 && query === debouncedQuery;
 
   const clearFilters = () => {
     setKind("");
@@ -235,6 +237,7 @@ export function AuditLogTab() {
   };
 
   const exportCsv = () => {
+    if (!canExport) return;
     downloadCsv(`arbor-ledger-audit-log-${meta.today}`, [
       ["Time", "Actor", "Actor type", "Kind", "Title", "Detail", "Tool", "Guardrail class", "Client", "Client ID", "Workflow", "Handed to", "Evidence", "Client visible", "Event ID"],
       ...rows.map((e) => [
@@ -274,7 +277,7 @@ export function AuditLogTab() {
               </span>
             ) : null}
           </span>
-          <Button size="sm" variant="secondary" icon={<Download />} onClick={exportCsv} disabled={rows.length === 0}>
+          <Button size="sm" variant="secondary" icon={<Download />} onClick={exportCsv} disabled={!canExport}>
             Export CSV
           </Button>
         </>
