@@ -66,6 +66,7 @@ export function PnlTab({
   const { data: pnl, error, loading, refreshing, refresh } = useApi(() => clientApi.pnl(period), {
     deps: [period],
     topics: ["finance"],
+    keepPrevious: false,
   });
   const [target, setTarget] = useState<LedgerTarget | null>(null);
 
