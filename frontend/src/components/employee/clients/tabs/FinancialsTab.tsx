@@ -6,6 +6,7 @@ import { Button, Card, CardHeader, ErrorState, LoadingBlock, Select, Spinner } f
 import { BalanceSheetTable, CashFlowTable, Money, PnLTable, TrialBalanceTable } from "@/components/domain";
 import { usePortal } from "@/components/providers/portal";
 import { employeeApi } from "@/lib/api";
+import { balanceSheetCsvTotals } from "@/lib/balance-sheet-csv";
 import { dateLong, downloadCsv, pct, periodEnd, periodLabel } from "@/lib/format";
 import { useApi, type UseApiResult } from "@/lib/hooks";
 import type { BalanceSheet, CashFlow, PnL, ReportLine, TrialBalance } from "@/lib/types";
@@ -146,15 +147,19 @@ function BalanceSheetReport({ clientId, asOf, onDrill }: { clientId: string; asO
       title={`Balance sheet · as of ${dateLong(asOf)}`}
       subtitle="Assets, liabilities and equity on that day."
       filename={`balance-sheet-${clientId}-${asOf}`}
-      exportRows={(bs) => [
-        ["Section", "Code", "Account", `As of ${bs.as_of}`, "Prior"],
-        ...lineRows("Assets", bs.assets),
-        ["Assets", "", "Total assets", bs.total_assets, null],
-        ...lineRows("Liabilities", bs.liabilities),
-        ["Liabilities", "", "Total liabilities", bs.total_liabilities, null],
-        ...lineRows("Equity", bs.equity),
-        ["Equity", "", "Total equity", bs.total_equity, null],
-      ]}
+      exportRows={(bs) => {
+        const { liabilitiesAndEquity, prior } = balanceSheetCsvTotals(bs);
+        return [
+          ["Section", "Code", "Account", `As of ${bs.as_of}`, "Prior"],
+          ...lineRows("Assets", bs.assets),
+          ["Assets", "", "Total assets", bs.total_assets, prior?.assets ?? null],
+          ...lineRows("Liabilities", bs.liabilities),
+          ["Liabilities", "", "Total liabilities", bs.total_liabilities, prior?.liabilities ?? null],
+          ...lineRows("Equity", bs.equity),
+          ["Equity", "", "Total equity", bs.total_equity, prior?.equity ?? null],
+          ...(prior ? [["", "", "Total liabilities & equity", liabilitiesAndEquity, prior.liabilitiesAndEquity]] : []),
+        ];
+      }}
       figures={(bs) => [
         { label: "Total assets", value: <Money value={bs.total_assets} />, mono: true },
         { label: "Total liabilities", value: <Money value={bs.total_liabilities} />, mono: true },

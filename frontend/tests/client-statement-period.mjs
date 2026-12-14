@@ -34,6 +34,7 @@ function loadTab(file, name, clientApi) {
   const content = ({ children }) => children;
   const imports = {
     "@/lib/api": { clientApi }, "@/components/providers/portal": { useLive() {} },
+    get "@/lib/balance-sheet-csv"() { return load("lib/balance-sheet-csv.ts"); },
     "@/components/fx": { Reveal: content, RevealGroup: content, Figure: ({ value }) => `$${value}` },
     "./ledger-drawer": {
       LedgerDrawer: ({ target, period, periodLabel }) => target && `Ledger ${target.code} ${target.name} ${period} ${periodLabel}`,

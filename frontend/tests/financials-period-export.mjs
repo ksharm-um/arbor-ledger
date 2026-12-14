@@ -110,6 +110,7 @@ function setup({ view, method }) {
   const imports = {
     react, "react/jsx-runtime": runtime, "@/lib/api": { employeeApi }, "@/components/providers/portal": portal,
     "@/lib/format": format, "@/lib/utils": format,
+    get "@/lib/balance-sheet-csv"() { return load("lib/balance-sheet-csv.ts", require); },
     "@/lib/hooks": load("lib/hooks.ts", (name) => name === "react" ? react : portal),
   };
   const components = new Proxy({}, { get: (_, name) => name });

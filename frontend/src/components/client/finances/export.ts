@@ -1,4 +1,5 @@
 /** CSV builders for the Finances page. Every export is produced from exactly what is on screen. */
+import { balanceSheetCsvTotals } from "@/lib/balance-sheet-csv";
 import { actorLabel } from "@/lib/bots";
 import { downloadCsv, titleCase } from "@/lib/format";
 import type { ApView, ArView, BalanceSheet, CashFlow, LedgerRow, PnL, ReportLine } from "@/lib/types";
@@ -41,19 +42,21 @@ export function exportPnl(pnl: PnL, clientName: string | null | undefined): void
 }
 
 export function exportBalanceSheet(bs: BalanceSheet, clientName: string | null | undefined): void {
-  const withPrior = [...bs.assets, ...bs.liabilities, ...bs.equity].some((l) => l.prior !== null && l.prior !== undefined);
-  const total = (label: string, amount: number): Cell[] => ["", "", label, amount];
+  const { liabilitiesAndEquity, prior } = balanceSheetCsvTotals(bs);
+  const withPrior = prior !== null;
+  const total = (label: string, amount: number, previous: number | undefined): Cell[] =>
+    withPrior ? ["", "", label, amount, previous] : ["", "", label, amount];
   const rows: Cell[][] = [
     ["Balance sheet", `As of ${bs.as_of}`, clientName ?? ""],
     [],
     withPrior ? ["Section", "Code", "Account", "Balance", "Prior"] : ["Section", "Code", "Account", "Balance"],
     ...lines("Assets", bs.assets, withPrior),
-    total("Total assets", bs.total_assets),
+    total("Total assets", bs.total_assets, prior?.assets),
     ...lines("Liabilities", bs.liabilities, withPrior),
-    total("Total liabilities", bs.total_liabilities),
+    total("Total liabilities", bs.total_liabilities, prior?.liabilities),
     ...lines("Equity", bs.equity, withPrior),
-    total("Total equity", bs.total_equity),
-    total("Total liabilities & equity", Math.round((bs.total_liabilities + bs.total_equity) * 100) / 100),
+    total("Total equity", bs.total_equity, prior?.equity),
+    total("Total liabilities & equity", liabilitiesAndEquity, prior?.liabilitiesAndEquity),
   ];
   downloadCsv(`${slug(clientName)}-balance-sheet-${bs.as_of}`, rows);
 }
