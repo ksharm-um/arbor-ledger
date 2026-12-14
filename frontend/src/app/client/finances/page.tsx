@@ -53,8 +53,15 @@ function grokPrompt(tab: TabId, label: string, inProgressDate?: string): string 
 }
 
 export default function ClientFinancesPage() {
+  const { client } = usePortal();
+  const tabState = useHashTab<TabId>(TAB_IDS, "overview");
+  // Keep the hash tab, but reset periods, reports and drill-downs before another client's first paint.
+  return <ClientFinances key={client?.id} tabState={tabState} />;
+}
+
+function ClientFinances({ tabState }: { tabState: ReturnType<typeof useHashTab<TabId>> }) {
   const { client, meta } = usePortal();
-  const [tab, setTab, tabReady] = useHashTab<TabId>(TAB_IDS, "overview");
+  const [tab, setTab, tabReady] = tabState;
   const [picked, setPicked] = useState<string | null>(null);
 
   // newest first; the first one is the default
