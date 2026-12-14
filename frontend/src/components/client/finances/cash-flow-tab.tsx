@@ -188,6 +188,7 @@ export function CashFlowTab({
   const { data: cf, error, loading, refreshing, refresh } = useApi(() => clientApi.cashFlow(period), {
     deps: [period],
     topics: ["finance"],
+    keepPrevious: false,
   });
 
   if (loading && !cf) return <TabLoading rows={10} />;

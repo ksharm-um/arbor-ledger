@@ -26,6 +26,7 @@ export function BalanceSheetTab({
   const { data: bs, error, loading, refreshing, refresh } = useApi(() => clientApi.balanceSheet(asOf), {
     deps: [asOf],
     topics: ["finance"],
+    keepPrevious: false,
   });
   const [target, setTarget] = useState<LedgerTarget | null>(null);
 
