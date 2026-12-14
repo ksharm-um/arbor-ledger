@@ -34,6 +34,7 @@ function loadTab(file, name, clientApi) {
   const content = ({ children }) => children;
   const imports = {
     "@/lib/api": { clientApi }, "@/components/providers/portal": { useLive() {} },
+    get "@/lib/balance-sheet-csv"() { return load("lib/balance-sheet-csv.ts"); },
     "@/components/fx": { Reveal: content, RevealGroup: content, Figure: ({ value }) => `$${value}` },
     "./ledger-drawer": {
       LedgerDrawer: ({ target, period, periodLabel }) => target && `Ledger ${target.code} ${target.name} ${period} ${periodLabel}`,
@@ -121,8 +122,7 @@ for (const [file, name, method, section] of [
       download = undefined;
       if (host.textContent.includes("Export CSV")) click("Export CSV");
       if (!download) return;
-      const rows = (await download.blob.text()).split("\n");
-      return { filename: download.filename, header: rows[0], rows: rows.filter((row) => row.includes(",Sample ")) };
+      return { filename: download.filename, rows: (await download.blob.text()).split("\n") };
     }
 
     const balance = method === "balanceSheet";
@@ -159,11 +159,21 @@ for (const [file, name, method, section] of [
       assert.ok(host.textContent.includes(`$${amount}.00`));
       const slug = method === "pnl" ? "profit-and-loss" : file;
       const title = balance ? "Balance sheet" : method === "pnl" ? "Profit & loss" : "Cash flow";
-      assert.deepEqual(await exportCsv(), {
-        filename: `test-co-${slug}-${dateFor(month)}.csv`,
-        header: `${title},${balance ? `As of ${month.end}` : month.label},Test Co`,
-        rows: [`${section},Sample ${month.period},${amount}`],
-      });
+      const { filename, rows } = await exportCsv();
+      assert.equal(filename, `test-co-${slug}-${dateFor(month)}.csv`);
+      assert.equal(rows[0], `${title},${balance ? `As of ${month.end}` : month.label},Test Co`);
+      assert.deepEqual(rows.filter((row) => row.includes(",Sample ")), [`${section},Sample ${month.period},${amount}`]);
+      if (balance) {
+        assert.deepEqual(rows.slice(1), [
+          "", "Section,Code,Account,Balance",
+          `Assets,1100,Sample ${month.period},${amount}`,
+          `,,Total assets,${amount}`,
+          ",,Total liabilities,0",
+          `Equity,3000,Capital,${amount}`,
+          `,,Total equity,${amount}`,
+          `,,Total liabilities & equity,${amount}`,
+        ]);
+      }
     }
 
     await reply(await select(apr), apr, 300);
@@ -197,6 +207,58 @@ for (const [file, name, method, section] of [
     if (method !== "cashFlow") {
       await act(async () => click("View transactions"));
       assert.ok(host.textContent.includes("Ledger 1100 Sample 2024-02 2024-02 February 2024"));
+    }
+
+    if (balance) {
+      await t.test("client CSV includes prior totals and negative earnings to the cent", async () => {
+        const req = await select(apr);
+        await act(async () => req.resolve({
+          as_of: apr.end, balanced: true,
+          assets: [
+            { code: "1000", name: "Cash", amount: 80.1, prior: 0.1 },
+            { code: "1100", name: "Receivables", amount: 40.2, prior: 0.2 },
+          ],
+          liabilities: [{ code: "2000", name: "Payable", amount: 30.1, prior: 30.35 }],
+          equity: [
+            { code: "3000", name: "Capital", amount: 100, prior: 20.02 },
+            { code: "3900", name: "Current year earnings", amount: -9.8, prior: -50.07 },
+          ],
+          total_assets: 120.3, total_liabilities: 30.1, total_equity: 90.2,
+        }));
+        assert.ok(host.textContent.includes("Total equity$90.20-$30.05"));
+        assert.ok(host.textContent.includes("Total liabilities & equity$120.30$0.30"));
+        assert.deepEqual(await exportCsv(), {
+          filename: "test-co-balance-sheet-2024-04-30.csv",
+          rows: [
+            "Balance sheet,As of 2024-04-30,Test Co", "", "Section,Code,Account,Balance,Prior",
+            "Assets,1000,Cash,80.1,0.1",
+            "Assets,1100,Receivables,40.2,0.2",
+            ",,Total assets,120.3,0.3",
+            "Liabilities,2000,Payable,30.1,30.35",
+            ",,Total liabilities,30.1,30.35",
+            "Equity,3000,Capital,100,20.02",
+            "Equity,3900,Current year earnings,-9.8,-50.07",
+            ",,Total equity,90.2,-30.05",
+            ",,Total liabilities & equity,120.3,0.3",
+          ],
+        });
+      });
+      await t.test("a zero prior on earnings gives empty sections zero prior totals", async () => {
+        const req = await select(mar);
+        await act(async () => req.resolve({
+          as_of: mar.end, balanced: true, assets: [], liabilities: [],
+          equity: [{ code: "3900", name: "Current year earnings", amount: 0, prior: 0 }],
+          total_assets: 0, total_liabilities: 0, total_equity: 0,
+        }));
+        assert.deepEqual((await exportCsv()).rows.slice(2), [
+          "Section,Code,Account,Balance,Prior",
+          ",,Total assets,0,0",
+          ",,Total liabilities,0,0",
+          "Equity,3900,Current year earnings,0,0",
+          ",,Total equity,0,0",
+          ",,Total liabilities & equity,0,0",
+        ]);
+      });
     }
   });
 }

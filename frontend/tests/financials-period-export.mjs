@@ -110,6 +110,7 @@ function setup({ view, method }) {
   const imports = {
     react, "react/jsx-runtime": runtime, "@/lib/api": { employeeApi }, "@/components/providers/portal": portal,
     "@/lib/format": format, "@/lib/utils": format,
+    get "@/lib/balance-sheet-csv"() { return load("lib/balance-sheet-csv.ts", require); },
     "@/lib/hooks": load("lib/hooks.ts", (name) => name === "react" ? react : portal),
   };
   const components = new Proxy({}, { get: (_, name) => name });
@@ -199,6 +200,16 @@ for (const statement of statements) {
       const { filename, rows } = await tab.download(button);
       assert.equal(filename, `${view.replaceAll("_", "-")}-${clientId}-${date}.csv`);
       assert.deepEqual(rows.filter((r) => r.includes("Sample ")), [row]);
+      if (view === "balance_sheet") {
+        assert.deepEqual(rows, [
+          `Section,Code,Account,As of ${date},Prior`,
+          row,
+          `Assets,,Total assets,${amount},`,
+          "Liabilities,,Total liabilities,0,",
+          `Equity,3000,Capital,${amount},`,
+          `Equity,,Total equity,${amount},`,
+        ]);
+      }
       return get;
     }
     async function reply(date, amount) {
@@ -248,3 +259,59 @@ for (const statement of statements) {
     }
   });
 }
+
+async function downloadBalanceSheet(sheet) {
+  const tab = setup(statements.find(({ view }) => view === "balance_sheet"));
+  tab.render();
+  tab.flush();
+  tab.request.resolve({ client_id: tab.request.client, as_of: tab.request.date, balanced: true, ...sheet });
+  await tab.request.promise;
+  return tab.download(tab.render()("Button"));
+}
+
+test("employee CSV totals prior liabilities and equity including earnings", async () => {
+  const csv = await downloadBalanceSheet({
+    assets: [{ code: "1000", name: "Cash", amount: 0.3, prior: 95.24 }],
+    liabilities: [
+      { code: "2000", name: "Payable", amount: 0.1, prior: 12.1 },
+      { code: "2100", name: "Card", amount: 0, prior: 0.2 },
+    ],
+    equity: [
+      { code: "3100", name: "Retained earnings", amount: 0, prior: 90 },
+      { code: "3900", name: "Current year earnings", amount: 0.2, prior: -7.06 },
+    ],
+    total_assets: 0.3, total_liabilities: 0.1, total_equity: 0.2,
+  });
+  assert.deepEqual(csv, {
+    filename: "balance-sheet-alpha-2026-11-14.csv",
+    rows: [
+      "Section,Code,Account,As of 2026-11-14,Prior",
+      "Assets,1000,Cash,0.3,95.24",
+      "Assets,,Total assets,0.3,95.24",
+      "Liabilities,2000,Payable,0.1,12.1",
+      "Liabilities,2100,Card,0,0.2",
+      "Liabilities,,Total liabilities,0.1,12.3",
+      "Equity,3100,Retained earnings,0,90",
+      "Equity,3900,Current year earnings,0.2,-7.06",
+      "Equity,,Total equity,0.2,82.94",
+      ",,Total liabilities & equity,0.3,95.24",
+    ],
+  });
+});
+
+test("employee CSV keeps missing line priors blank and totals only the available prior amounts", async () => {
+  const { rows } = await downloadBalanceSheet({
+    assets: [{ code: "1000", name: "Cash", amount: 15, prior: null }],
+    liabilities: [],
+    equity: [{ code: "3900", name: "Current year earnings", amount: 15, prior: -0.03 }],
+    total_assets: 15, total_liabilities: 0, total_equity: 15,
+  });
+  assert.deepEqual(rows.slice(1), [
+    "Assets,1000,Cash,15,",
+    "Assets,,Total assets,15,0",
+    "Liabilities,,Total liabilities,0,0",
+    "Equity,3900,Current year earnings,15,-0.03",
+    "Equity,,Total equity,15,-0.03",
+    ",,Total liabilities & equity,15,-0.03",
+  ]);
+});
