@@ -21,7 +21,8 @@ const VIEWS: { id: FinancialView; label: string }[] = [
   { id: "trial_balance", label: "Trial balance" },
 ];
 
-const TOPICS = ["finance", "workflows"];
+// Titles, drill-downs and CSV filenames already use the new selection on the first render.
+const REPORT_OPTIONS = { topics: ["finance", "workflows"], keepPrevious: false };
 
 interface Figure {
   label: string;
@@ -103,7 +104,7 @@ function Report<T>({
 const lineRows = (section: string, lines: ReportLine[]) => lines.map((l) => [section, l.code, l.name, l.amount, l.prior]);
 
 function PnlReport({ clientId, period, onDrill }: { clientId: string; period: string; onDrill: (code: string) => void }) {
-  const query = useApi<PnL>(() => employeeApi.pnl(clientId, period), { deps: [clientId, period], topics: TOPICS });
+  const query = useApi<PnL>(() => employeeApi.pnl(clientId, period), { ...REPORT_OPTIONS, deps: [clientId, period] });
   return (
     <Report
       query={query}
@@ -138,7 +139,7 @@ function PnlReport({ clientId, period, onDrill }: { clientId: string; period: st
 }
 
 function BalanceSheetReport({ clientId, asOf, onDrill }: { clientId: string; asOf: string; onDrill: (code: string) => void }) {
-  const query = useApi<BalanceSheet>(() => employeeApi.balanceSheet(clientId, asOf), { deps: [clientId, asOf], topics: TOPICS });
+  const query = useApi<BalanceSheet>(() => employeeApi.balanceSheet(clientId, asOf), { ...REPORT_OPTIONS, deps: [clientId, asOf] });
   return (
     <Report
       query={query}
@@ -167,7 +168,7 @@ function BalanceSheetReport({ clientId, asOf, onDrill }: { clientId: string; asO
 }
 
 function CashFlowReport({ clientId, period }: { clientId: string; period: string }) {
-  const query = useApi<CashFlow>(() => employeeApi.cashFlow(clientId, period), { deps: [clientId, period], topics: TOPICS });
+  const query = useApi<CashFlow>(() => employeeApi.cashFlow(clientId, period), { ...REPORT_OPTIONS, deps: [clientId, period] });
   return (
     <Report
       query={query}
@@ -195,7 +196,7 @@ function CashFlowReport({ clientId, period }: { clientId: string; period: string
 }
 
 function TrialBalanceReport({ clientId, asOf }: { clientId: string; asOf: string }) {
-  const query = useApi<TrialBalance>(() => employeeApi.trialBalance(clientId, asOf), { deps: [clientId, asOf], topics: TOPICS });
+  const query = useApi<TrialBalance>(() => employeeApi.trialBalance(clientId, asOf), { ...REPORT_OPTIONS, deps: [clientId, asOf] });
   return (
     <Report
       query={query}
