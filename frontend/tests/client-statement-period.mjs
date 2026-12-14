@@ -1,0 +1,202 @@
+import assert from "node:assert/strict";
+import { resolveObjectURL } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { compileFunction } from "node:vm";
+import { act, createElement, Profiler } from "react";
+import { createRoot } from "react-dom/client";
+import ts from "typescript";
+
+// React DOM handles updates and click delegation. Keep the text and buttons in memory.
+class Element extends EventTarget {
+  nodeType = 1;
+  children = [];
+  style = {};
+  constructor(tagName, ownerDocument) {
+    super();
+    this.tagName = tagName;
+    this.ownerDocument = ownerDocument;
+  }
+  setAttribute() {}
+  removeAttribute() {}
+  appendChild(node) { this.children.push(node); }
+  removeChild(node) { this.children.splice(this.children.indexOf(node), 1); }
+  insertBefore(node, before) { this.children.splice(this.children.indexOf(before), 0, node); }
+  set textContent(text) { this.children = [{ nodeValue: text }]; }
+  get textContent() { return this.children.map((node) => node.nodeValue ?? node.textContent).join(""); }
+  get buttons() { return this.tagName === "button" ? [this] : this.children.flatMap((node) => node.buttons ?? []); }
+}
+
+function loadTab(file, name, clientApi) {
+  const require = createRequire(import.meta.url);
+  const empty = () => null;
+  const content = ({ children }) => children;
+  const imports = {
+    "@/lib/api": { clientApi }, "@/components/providers/portal": { useLive() {} },
+    "@/components/fx": { Reveal: content, RevealGroup: content, Figure: ({ value }) => `$${value}` },
+    "./ledger-drawer": {
+      LedgerDrawer: ({ target, period, periodLabel }) => target && `Ledger ${target.code} ${target.name} ${period} ${periodLabel}`,
+    },
+    "lucide-react": { Download: empty, ArrowRight: empty, Check: empty, AlertTriangle: empty, RefreshCw: empty },
+    "next/link": {}, "./spinner": { Spinner: empty }, "./tone": {}, "./bots": {}, "@/lib/bots": {},
+  };
+  function load(fileName) {
+    const source = readFileSync(new URL(`../src/${fileName}`, import.meta.url), "utf8");
+    const { outputText } = ts.transpileModule(source, {
+      fileName, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    });
+    const exports = {};
+    compileFunction(outputText, ["require", "exports"], { filename: fileName })((id) => imports[id] ?? require(id), exports);
+    return exports;
+  }
+  imports["@/lib/hooks"] = load("lib/hooks.ts");
+  imports["@/lib/format"] = imports["@/lib/utils"] = load("lib/format.ts");
+  imports["./shared"] = load("components/domain/shared.tsx");
+  imports["@/components/domain"] = load("components/domain/reports.tsx");
+  imports["./button"] = load("components/ui/button.tsx");
+  imports["@/components/ui"] = { ...imports["./button"], ...load("components/ui/feedback.tsx"), Card: content, Spinner: empty };
+  imports["./parts"] = load("components/client/finances/parts.tsx");
+  imports["./export"] = load("components/client/finances/export.ts");
+  return load(`components/client/finances/${file}-tab.tsx`)[name];
+}
+
+const feb = { period: "2024-02", label: "February 2024", end: "2024-02-29", date: "Feb 29, 2024" };
+const mar = { period: "2024-03", label: "March 2024", end: "2024-03-31", date: "Mar 31, 2024" };
+const apr = { period: "2024-04", label: "April 2024", end: "2024-04-30", date: "Apr 30, 2024" };
+
+function sample(method, { period, label, end }, amount) {
+  const line = { code: "1100", name: `Sample ${period}`, amount, prior: null };
+  if (method === "pnl") return {
+    period, label, revenue: [line], cogs: [], expenses: [], prior: null, prior_period: null,
+    total_revenue: amount, total_cogs: 0, gross_profit: amount, gross_margin: 1, total_expenses: 0, net_income: amount,
+  };
+  if (method === "balanceSheet") return {
+    as_of: end, balanced: true, assets: [line], liabilities: [], equity: [{ ...line, code: "3000", name: "Capital" }],
+    total_assets: amount, total_liabilities: 0, total_equity: amount,
+  };
+  return { period, label, opening_cash: 0, inflows: [line], outflows: [], net_change: amount, closing_cash: amount };
+}
+
+for (const [file, name, method, section] of [
+  ["pnl", "PnlTab", "pnl", "Revenue,1100"],
+  ["balance-sheet", "BalanceSheetTab", "balanceSheet", "Assets,1100"],
+  ["cash-flow", "CashFlowTab", "cashFlow", "Cash in"],
+]) {
+  test(`${name} shows and exports only the selected period`, async (t) => {
+    let request, poll, download;
+    const Tab = loadTab(file, name, {
+      [method](date) {
+        request = { date, ...Promise.withResolvers() };
+        return request.promise;
+      },
+    });
+    const link = { click() { download = { filename: this.download, blob: resolveObjectURL(this.href) }; }, remove() {} };
+    globalThis.document = Object.assign(new EventTarget(), {
+      createElement(tag) { return tag === "a" ? link : new Element(tag, this); },
+      createTextNode: (nodeValue) => ({ nodeType: 3, nodeValue }),
+      body: { appendChild() {} },
+    });
+    globalThis.window = Object.assign(new EventTarget(), {
+      HTMLIFrameElement: class {}, setInterval(fn) { poll = fn; return fn; }, clearInterval() {},
+    });
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    t.after(async () => {
+      await act(async () => root.unmount());
+      delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+      delete globalThis.window;
+      delete globalThis.document;
+    });
+
+    function click(label) {
+      const button = host.buttons.find((node) => node.textContent.includes(label));
+      assert.ok(button, label);
+      const event = new Event("click", { bubbles: true });
+      Object.defineProperty(event, "target", { value: button });
+      host.dispatchEvent(event);
+    }
+    async function exportCsv() {
+      download = undefined;
+      if (host.textContent.includes("Export CSV")) click("Export CSV");
+      if (!download) return;
+      const rows = (await download.blob.text()).split("\n");
+      return { filename: download.filename, header: rows[0], rows: rows.filter((row) => row.includes(",Sample ")) };
+    }
+
+    const balance = method === "balanceSheet";
+    const dateFor = (month) => balance ? month.end : month.period;
+    const reply = (req, month, amount) => act(async () => req.resolve(sample(method, month, amount)));
+    const fail = (req) => act(async () => req.reject(new Error("Statement unavailable")));
+
+    async function select(month) {
+      const previous = request;
+      // The first commit precedes the passive effect that requests the new month.
+      const commits = [];
+      const onRender = () => commits.push({ request, text: host.textContent });
+      const tab = createElement(Tab, { period: month.period, periodLabel: month.label, clientName: "Test Co" });
+      await act(async () => root.render(createElement(Profiler, { id: name, onRender }, tab)));
+      assert.equal(commits[0].request, previous);
+      assert.notEqual(request, previous);
+      assert.equal(request.date, dateFor(month));
+      const csv = await exportCsv();
+      for (const { text } of commits) assert.deepEqual({ text, csv }, { text: "Loading…", csv: undefined });
+      return request;
+    }
+
+    async function refresh(month) {
+      const previous = request;
+      await act(async () => poll());
+      assert.notEqual(request, previous);
+      assert.equal(request.date, dateFor(month));
+      return request;
+    }
+
+    async function checkReport(month, amount) {
+      assert.ok(host.textContent.includes(balance ? month.date : month.label));
+      assert.ok(host.textContent.includes(`Sample ${month.period}`));
+      assert.ok(host.textContent.includes(`$${amount}.00`));
+      const slug = method === "pnl" ? "profit-and-loss" : file;
+      const title = balance ? "Balance sheet" : method === "pnl" ? "Profit & loss" : "Cash flow";
+      assert.deepEqual(await exportCsv(), {
+        filename: `test-co-${slug}-${dateFor(month)}.csv`,
+        header: `${title},${balance ? `As of ${month.end}` : month.label},Test Co`,
+        rows: [`${section},Sample ${month.period},${amount}`],
+      });
+    }
+
+    await reply(await select(apr), apr, 300);
+    await checkReport(apr, 300);
+    await reply(await select(mar), mar, 310);
+    await checkReport(mar, 310);
+    const late = await refresh(mar);
+    await checkReport(mar, 310);
+
+    const skipped = await select(apr);
+    const selected = await select(feb);
+    await reply(late, mar, 999);
+    assert.equal(host.textContent, "Loading…");
+    await fail(selected);
+    assert.match(host.textContent, /Statement unavailable/);
+    assert.doesNotMatch(host.textContent, /Sample |\$|Export CSV/);
+
+    await act(async () => click("Try again"));
+    assert.notEqual(request, selected);
+    assert.equal(request.date, dateFor(feb));
+    assert.equal(host.textContent, "Loading…");
+    await reply(request, feb, 290);
+    await checkReport(feb, 290);
+    await reply(skipped, apr, 300);
+    await checkReport(feb, 290);
+
+    await fail(await refresh(feb));
+    await checkReport(feb, 290);
+    await reply(await refresh(feb), feb, 295);
+    await checkReport(feb, 295);
+    if (method !== "cashFlow") {
+      await act(async () => click("View transactions"));
+      assert.ok(host.textContent.includes("Ledger 1100 Sample 2024-02 2024-02 February 2024"));
+    }
+  });
+}
