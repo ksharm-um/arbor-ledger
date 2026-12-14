@@ -14,6 +14,11 @@ class Element extends EventTarget {
   nodeType = 1;
   children = [];
   style = {};
+  capture = new EventTarget();
+  addEventListener(type, listener, options) {
+    if (options === true || options?.capture) this.capture.addEventListener(type, listener);
+    else super.addEventListener(type, listener, options);
+  }
   constructor(tagName, ownerDocument) {
     super();
     this.tagName = tagName;
@@ -34,14 +39,14 @@ function loadTab(file, name, clientApi, page) {
   const empty = () => null;
   const content = ({ children }) => children;
   const imports = {
-    "@/lib/api": { clientApi }, "@/components/providers/portal": { useLive() {}, usePortal: () => page },
+    "@/lib/api": { clientApi, getSession: () => page }, "@/components/providers/portal": { useLive() {}, usePortal: () => page },
     get "@/lib/balance-sheet-csv"() { return load("lib/balance-sheet-csv.ts"); },
     "@/components/fx": { Reveal: content, RevealGroup: content, Figure: ({ value }) => `$${value}` },
     "./ledger-drawer": {
       LedgerDrawer: ({ target, period, periodLabel }) => target && `Ledger ${target.code} ${target.name} ${period} ${periodLabel}`,
     },
     "lucide-react": { Download: empty, ArrowRight: empty, Check: empty, AlertTriangle: empty, RefreshCw: empty },
-    "next/link": {}, "./spinner": { Spinner: empty }, "./tone": {}, "./bots": {}, "@/lib/bots": {},
+    "next/link": content, "./spinner": { Spinner: empty }, "./tone": {}, "./bots": {}, "@/lib/bots": {},
   };
   function load(fileName, resolve = (id) => imports[id] ?? require(id)) {
     const source = readFileSync(new URL(`../src/${fileName}`, import.meta.url), "utf8");
@@ -155,9 +160,11 @@ function mount(t, file) {
   function click(label) {
     const button = host.buttons.find((node) => node.textContent.includes(label));
     assert.ok(button, label);
-    const event = new Event("click", { bubbles: true });
+    const event = new Event("click", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "target", { value: button });
-    host.dispatchEvent(event);
+    // Node's EventTarget lacks DOM propagation. Run React's capture listener before bubbling.
+    host.capture.dispatchEvent(event);
+    if (!event.cancelBubble) host.dispatchEvent(event);
   }
   async function exportCsv() {
     download = undefined;
@@ -181,7 +188,10 @@ for (const [file, name, method, section] of [
     let request;
     const { root, host, header, click, exportCsv, poll } = mount(t, file);
     const balance = method === "balanceSheet";
-    const page = balance ? { header, client: { id: "test", name: "Test Co" }, meta: { period: "2026-11", today: "2026-11-14" } } : null;
+    const page = balance ? {
+      header, client: { id: "test", name: "Test Co" }, user: { client_id: "test" },
+      meta: { period: "2026-11", today: "2026-11-14" },
+    } : null;
     const Tab = loadTab(file, name, {
       [method](date) {
         request = { date, ...Promise.withResolvers() };
@@ -495,7 +505,7 @@ function mockPortal(t, initial) {
 
   async function start() {
     await act(async () => view.root.render(createElement(Page)));
-    return take("auth/me");
+    return take(initial ? "auth/me" : "demo-login");
   }
   async function switchTo(session) {
     window.localStorage.setItem("arbor.session.client", JSON.stringify(session));
@@ -676,4 +686,91 @@ test("normal default and selected logins remain separate by portal and the lates
   await stale;
   assert.deepEqual(api.getSession("client"), birch);
   assert.deepEqual(api.getSession("employee"), employee);
+});
+
+test("a loaded CSV cannot be clicked for a previous owner before the storage event", async (t) => {
+  const app = mockPortal(t, birch);
+  await (await app.start()).reply(birch);
+  await app.take("periods").reply([apr]);
+  await app.take("pnl").reply(report(birch));
+  await app.checkBirch();
+  window.localStorage.setItem("arbor.session.client", JSON.stringify(cedar));
+  await act(async () => assert.equal(await app.exportCsv(), undefined));
+  assert.doesNotMatch(app.host.textContent, /Birch Labs sales|Export CSV/);
+  assert.match(app.header.textContent, /Cedar/);
+});
+
+test("a background refresh before the storage event cannot display a different client's figures", async (t) => {
+  const app = mockPortal(t, birch);
+  await (await app.start()).reply(birch);
+  await app.take("periods").reply([apr]);
+  await app.take("pnl").reply(report(birch));
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  window.localStorage.setItem("arbor.session.client", JSON.stringify(larch));
+  await act(async () => app.flushTimers());
+  if (app.has("pnl")) await app.take("pnl").reply(report(larch));
+  assert.doesNotMatch(app.host.textContent, /sales|Export CSV/);
+  assert.match(app.header.textContent, /Larch/);
+});
+
+test("a current owner's simultaneous 401s share one recovery and retry with that owner's token", async (t) => {
+  const app = mockPortal(t, birch);
+  const periods = app.api.clientApi.periods();
+  const pnl = app.api.clientApi.pnl(apr.period);
+  await app.take("periods").reply({}, 401);
+  await app.take("pnl").reply({}, 401);
+  await app.take("demo-login").reply({ ...birch, token: "renewed" });
+  assert.ok(!app.has("demo-login"));
+  const p = app.take("periods");
+  const r = app.take("pnl");
+  assert.equal(p.token, "renewed");
+  assert.equal(r.token, "renewed");
+  await p.reply([apr]);
+  await r.reply(report(birch));
+  assert.deepEqual(await periods, [apr]);
+  assert.deepEqual(await pnl, report(birch));
+});
+
+test("a delayed initial login cannot undo a selection in another tab", async (t) => {
+  const app = mockPortal(t);
+  const login = await app.start();
+  await app.switchTo(birch);
+  await login.reply(larch);
+  const me = app.take("auth/me");
+  assert.equal(me.token, birch.token);
+  await me.reply(birch);
+  await app.take("periods").reply([apr]);
+  await app.take("pnl").reply(report(birch));
+  await app.checkBirch();
+  assert.deepEqual(app.writes, [birch]);
+});
+
+test("startup 401 validates the renewed token once and keeps it with the refreshed identity", async (t) => {
+  const app = mockPortal(t, birch);
+  await (await app.start()).reply({}, 401);
+  await app.take("demo-login").reply({ ...birch, token: "renewed" });
+  const retry = app.take("auth/me");
+  assert.equal(retry.token, "renewed");
+  const updated = owner("b", "Birch Studio", "renewed");
+  await retry.reply({ ...updated, token: "newly-issued-by-me" });
+  assert.deepEqual(app.api.getSession("client"), updated);
+  assert.ok(!app.has("auth/me"));
+  assert.equal(app.take("periods").token, "renewed");
+  assert.match(app.header.textContent, /Birch Studio/);
+});
+
+test("all finance reports and invoice or bill rows reject foreign client IDs", async (t) => {
+  const { api, take } = mockPortal(t, birch);
+  for (const [method, path, foreign] of [
+    ["overview", "overview"], ["balanceSheet", "balance-sheet"], ["cashFlow", "cash-flow"],
+    ["pnl", "pnl"], ["closePackage", "close"],
+    ["ar", "ar", { invoices: [{ client_id: "b" }, { client_id: "l" }] }],
+    ["ap", "ap", { bills: [{ client_id: "l" }] }],
+  ]) {
+    const rejected = assert.rejects(api.clientApi[method](), /different client/);
+    const req = take(path);
+    assert.equal(req.token, birch.token);
+    await req.reply(foreign ?? { client_id: "l" });
+    await rejected;
+  }
 });

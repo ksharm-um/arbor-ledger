@@ -16,10 +16,11 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { CircleAlert, CircleCheck, Info, RefreshCw, TriangleAlert, X } from "lucide-react";
-import { API_BASE, ApiError, demoLogin, ensureSession, getSession, publicApi, setSession, subscribe } from "@/lib/api";
+import { API_BASE, ApiError, demoLogin, ensureSession, getSession, publicApi, SESSION_CHANGE, setSession, subscribe } from "@/lib/api";
 import { demoNow, setDemoToday } from "@/lib/format";
 import { ThemeScope, useSystemAppearance, useTheme, type ThemeName } from "@/lib/theme";
 import type { Client, LiveEvent, Meta, Portal, Session, User, WaitingOn } from "@/lib/types";
@@ -356,7 +357,7 @@ export function usePortal(): PortalContextValue {
 type Boot =
   | { status: "loading" }
   | { status: "error"; error: unknown; retrying: boolean }
-  | { status: "ready"; session: Session; meta: Meta };
+  | { status: "ready"; meta: Meta };
 
 const PORTAL_LABEL: Record<Portal, string> = { client: "client portal", employee: "employee portal" };
 const PORTAL_TITLE: Record<Portal, string> = { client: "Client portal", employee: "Employee portal" };
@@ -397,23 +398,39 @@ function sameJson(a: unknown, b: unknown): boolean {
   }
 }
 
-async function loadSession(portal: Portal): Promise<Session> {
-  const stored = await ensureSession(portal);
-  let fresh: Session | null = null;
-  try {
-    // Validates the stored token (api.ts signs in again on a 401) and picks up changes to the user / client.
-    fresh = await publicApi.me(portal);
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 0) throw err;
+// Validate the token that owns the identity. If another tab switches during /me,
+// validate its session from scratch. A sign-out must not start another login.
+async function loadSession(portal: Portal): Promise<void> {
+  let stored = getSession(portal);
+  while (stored) {
+    try {
+      const fresh = await publicApi.me(portal);
+      const current = getSession(portal);
+      if (current?.token === fresh.token) {
+        if (!sameJson(fresh, current)) setSession(portal, fresh);
+        return;
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 0) throw err;
+      if (!(err instanceof ApiError) || err.status !== 409) return;
+    }
+    const next = getSession(portal);
+    if (next === stored) return;
+    stored = next;
   }
-  const current = getSession(portal) ?? stored;
-  const session: Session = {
-    token: current.token,
-    user: fresh?.user ?? current.user,
-    client: fresh && fresh.client !== undefined ? fresh.client : current.client,
+}
+
+function watchSession(check: () => void) {
+  const timer = window.setInterval(check, 3000);
+  window.addEventListener("focus", check);
+  window.addEventListener("storage", check);
+  window.addEventListener(SESSION_CHANGE, check);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener("focus", check);
+    window.removeEventListener("storage", check);
+    window.removeEventListener(SESSION_CHANGE, check);
   };
-  if (!sameJson(session, current)) setSession(portal, session);
-  return session;
 }
 
 export function PortalProvider({ portal, children }: { portal: Portal; children: ReactNode }) {
@@ -443,11 +460,18 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
     let cancelled = false;
     (async () => {
       try {
-        const session = await loadSession(portal);
+        try {
+          await ensureSession(portal);
+        } catch (err) {
+          // A newer sign-in or sign-out superseded the default login.
+          if (!(err instanceof ApiError && err.status === 409)) throw err;
+        }
+        if (cancelled) return;
+        await loadSession(portal);
         const meta = await publicApi.meta();
         // the demo clock is set before the first page renders, so its first relative times are already right
         setDemoToday(meta.demo_today);
-        if (!cancelled) setBoot({ status: "ready", session, meta });
+        if (!cancelled) setBoot({ status: "ready", meta });
       } catch (error) {
         if (!cancelled) setBoot({ status: "error", error, retrying: false });
       }
@@ -493,53 +517,34 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
       });
   }, []);
 
-  // ── session: follow whatever api.ts has stored (re-login after a demo reset, persona switch, other tab) ──
-  const adoptStoredSession = useCallback(() => {
-    const stored = getSession(portal);
-    if (!stored) return;
-    setBoot((current) => {
-      if (current.status !== "ready" || sameJson(current.session, stored)) return current;
-      return { ...current, session: stored };
-    });
-  }, [portal]);
-
-  const announceSessionChange = useCallback(() => {
-    bus.emit({
-      type: "session.changed",
-      topics: ALL_TOPICS,
-      client_id: null,
-      workflow_id: null,
-      at: demoNow().toISOString(),
-      title: null,
-    });
-  }, [bus]);
-
-  const currentToken = boot.status === "ready" ? boot.session.token : null;
-  useEffect(() => {
-    if (!currentToken) return;
-    const check = () => {
-      const stored = getSession(portal);
-      if (stored && stored.token !== currentToken) {
-        adoptStoredSession();
-        announceSessionChange();
+  // Read one snapshot for the entire tree, including changes made in this window
+  // by automatic recovery. Never keep a second copy of the session in boot state.
+  const subscribeSession = useCallback((onChange: () => void) => {
+    let previous = getSession(portal);
+    return watchSession(() => {
+      const next = getSession(portal);
+      if (next === previous) return;
+      previous = next;
+      if (next) {
+        bus.emit({
+          type: "session.changed",
+          topics: ALL_TOPICS,
+          client_id: null,
+          workflow_id: null,
+          at: demoNow().toISOString(),
+          title: null,
+        });
       }
-    };
-    const timer = window.setInterval(check, 3000);
-    window.addEventListener("focus", check);
-    window.addEventListener("storage", check);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", check);
-      window.removeEventListener("storage", check);
-    };
-  }, [portal, currentToken, adoptStoredSession, announceSessionChange]);
+      onChange();
+    });
+  }, [bus, portal]);
+  const stored = useSyncExternalStore(subscribeSession, () => getSession(portal), () => null);
+  const session = boot.status === "ready" ? stored : null;
+  const currentToken = session?.token;
 
   const refreshSession = useCallback(async () => {
     try {
-      const session = await loadSession(portal);
-      setBoot((current) =>
-        current.status === "ready" && !sameJson(current.session, session) ? { ...current, session } : current,
-      );
+      await loadSession(portal);
     } catch {
       /* keep the current session */
     }
@@ -547,11 +552,9 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
 
   const switchUser = useCallback(
     async (userId?: string) => {
-      const session = await demoLogin(portal, userId);
-      setBoot((current) => (current.status === "ready" ? { ...current, session } : current));
-      announceSessionChange();
+      await demoLogin(portal, userId);
     },
-    [portal, announceSessionChange],
+    [portal],
   );
 
   // ── live events: ONE SSE connection per portal, fanned out to useLive subscribers ──
@@ -567,7 +570,7 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
     pending: null,
   });
   const metaTimer = useRef<number | null>(null);
-  const userName = boot.status === "ready" ? boot.session.user.name : null;
+  const userName = session?.user.name ?? null;
   const userNameRef = useRef(userName);
   useEffect(() => {
     userNameRef.current = userName;
@@ -660,7 +663,6 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
     [assistant, openAssistant, closeAssistant],
   );
 
-  const session = boot.status === "ready" ? boot.session : null;
   const meta = boot.status === "ready" ? boot.meta : null;
   const portalValue = useMemo<PortalContextValue | null>(
     () =>
@@ -687,6 +689,16 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
     return (
       <PageTitleProvider title={title}>
         <BootScreen portal={portal} />
+      </PageTitleProvider>
+    );
+  }
+  if (boot.status === "ready" && !session) {
+    return (
+      <PageTitleProvider title={title}>
+        <div className="flex min-h-dvh flex-col items-center justify-center gap-4">
+          <p>You signed out of the {PORTAL_LABEL[portal]}.</p>
+          <LinkButton href="/">Sign in</LinkButton>
+        </div>
       </PageTitleProvider>
     );
   }

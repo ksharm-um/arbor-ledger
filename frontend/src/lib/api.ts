@@ -105,11 +105,44 @@ export class ApiError extends Error {
 }
 
 // ───────────────────────────── session ─────────────────────────────
+// The browser only sends "storage" to *other* windows.
+export const SESSION_CHANGE = "arbor:session";
+
+export function notifySessionChange(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_CHANGE));
+}
+
+function sessionChanged(): ApiError {
+  notifySessionChange();
+  return new ApiError(409, "The signed-in account changed. Please try again.");
+}
+
+function sameOwner(a: Session, b: Session): boolean {
+  return a.user.id === b.user.id && a.client?.id === b.client?.id && a.user.client_id === b.user.client_id;
+}
+
+const logins: Partial<Record<Portal, {
+  previous: Session | null;
+  automatic: boolean;
+  promise: Promise<Session>;
+}>> = {};
+
+// useSyncExternalStore needs the same snapshot object until the stored value changes.
+const snapshots: Partial<Record<Portal, { raw: string; session: Session }>> = {};
+
 export function getSession(portal: Portal): Session | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(SESSION_KEY[portal]);
-    return raw ? (JSON.parse(raw) as Session) : null;
+    if (!raw) {
+      delete snapshots[portal];
+      return null;
+    }
+    const cached = snapshots[portal];
+    if (cached?.raw === raw) return cached.session;
+    const session = JSON.parse(raw) as Session;
+    snapshots[portal] = { raw, session };
+    return session;
   } catch {
     return null;
   }
@@ -117,24 +150,56 @@ export function getSession(portal: Portal): Session | null {
 
 export function setSession(portal: Portal, session: Session): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(SESSION_KEY[portal], JSON.stringify(session));
+  const raw = JSON.stringify(session);
+  window.localStorage.setItem(SESSION_KEY[portal], raw);
+  snapshots[portal] = { raw, session };
+  delete logins[portal];
+  notifySessionChange();
 }
 
 export function clearSession(portal: Portal): void {
   if (typeof window === "undefined") return;
+  delete logins[portal];
+  delete snapshots[portal];
   window.localStorage.removeItem(SESSION_KEY[portal]);
+  notifySessionChange();
+}
+
+// Concurrent requests can share recovery for one session. An explicit selection always supersedes it.
+async function login(portal: Portal, userId?: string, expected?: Session | null): Promise<Session> {
+  const previous = getSession(portal);
+  const automatic = expected !== undefined;
+  if (automatic && previous !== expected) throw sessionChanged();
+  const pending = logins[portal];
+  if (automatic && pending && previous === pending.previous) {
+    if (!pending.automatic) throw sessionChanged();
+    return pending.promise;
+  }
+  const promise = raw<Session>(null, "POST", "/api/auth/demo-login", { role: portal, user_id: userId ?? null })
+    .then((session) => {
+      if (logins[portal]?.promise !== promise || previous !== getSession(portal)) throw sessionChanged();
+      // The demo endpoint falls back to the default user if the requested user no longer exists.
+      if (automatic && portal === "client" && previous && !sameOwner(previous, session)) {
+        throw new ApiError(401, "Please sign in again to continue with this client.");
+      }
+      setSession(portal, session);
+      return session;
+    })
+    .finally(() => {
+      if (logins[portal]?.promise === promise) delete logins[portal];
+    });
+  logins[portal] = { previous, automatic, promise };
+  return promise;
 }
 
 /** One-click demo sign-in. Omit userId to get the default persona for that portal. */
-export async function demoLogin(portal: Portal, userId?: string): Promise<Session> {
-  const session = await raw<Session>(null, "POST", "/api/auth/demo-login", { role: portal, user_id: userId ?? null });
-  setSession(portal, session);
-  return session;
+export function demoLogin(portal: Portal, userId?: string): Promise<Session> {
+  return login(portal, userId);
 }
 
 /** Returns the stored session, signing in as the default demo persona if there is none. */
 export async function ensureSession(portal: Portal): Promise<Session> {
-  return getSession(portal) ?? (await demoLogin(portal));
+  return getSession(portal) ?? login(portal, undefined, null);
 }
 
 function token(portal: Portal): string {
@@ -144,9 +209,9 @@ function token(portal: Portal): string {
 // ───────────────────────────── transport ─────────────────────────────
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
-async function raw<T>(portal: Portal | null, method: Method, path: string, body?: unknown, form?: FormData): Promise<T> {
+async function raw<T>(session: Session | null, method: Method, path: string, body?: unknown, form?: FormData): Promise<T> {
   const headers: Record<string, string> = {};
-  if (portal) headers["Authorization"] = `Bearer ${token(portal)}`;
+  if (session) headers["Authorization"] = `Bearer ${session.token}`;
   if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
@@ -173,19 +238,31 @@ async function raw<T>(portal: Portal | null, method: Method, path: string, body?
   return (await res.json()) as T;
 }
 
-/** Authenticated request. On 401 (expired / reset demo data) it signs in again once and retries. */
-async function call<T>(portal: Portal, method: Method, path: string, body?: unknown, form?: FormData): Promise<T> {
-  if (!getSession(portal)) await demoLogin(portal);
-  try {
-    return await raw<T>(portal, method, path, body, form);
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
-      clearSession(portal);
-      await demoLogin(portal);
-      return raw<T>(portal, method, path, body, form);
+/** Only the session that sent a request can accept its result or recover from a 401. */
+async function authenticated<T>(
+  portal: Portal,
+  send: (session: Session) => Promise<T>,
+  owner = getSession(portal),
+): Promise<T> {
+  let session = owner ?? await ensureSession(portal);
+  for (let attempt = 0; ; attempt++) {
+    if (session !== getSession(portal)) throw sessionChanged();
+    let result: T;
+    try {
+      result = await send(session);
+    } catch (err) {
+      if (session !== getSession(portal)) throw sessionChanged();
+      if (attempt || !(err instanceof ApiError) || err.status !== 401) throw err;
+      session = await login(portal, portal === "client" ? session.user.id : undefined, session);
+      continue;
     }
-    throw err;
+    if (session !== getSession(portal)) throw sessionChanged();
+    return result;
   }
+}
+
+function call<T>(portal: Portal, method: Method, path: string, body?: unknown, form?: FormData): Promise<T> {
+  return authenticated(portal, (session) => raw<T>(session, method, path, body, form));
 }
 
 function qs(params: Record<string, string | number | boolean | null | undefined>): string {
@@ -234,12 +311,33 @@ export function subscribe(portal: Portal, onEvent: (event: LiveEvent) => void): 
 export const publicApi = {
   meta: () => raw<Meta>(null, "GET", "/api/meta"),
   setDemoMode: (portal: Portal, mode: "sim" | "native") => call<AiMode>(portal, "POST", "/api/demo/mode", { mode }),
-  me: (portal: Portal) => call<Session>(portal, "GET", "/api/auth/me"),
+  // /me issues a token too. Keep the token actually validated, including on recovery.
+  me: (portal: Portal) => authenticated(portal, async (session) => {
+    const fresh = await raw<Session>(session, "GET", "/api/auth/me");
+    return { ...fresh, token: session.token };
+  }),
 };
 
 // ───────────────────────────── client portal ─────────────────────────────
 const c = <T>(method: Method, path: string, body?: unknown, form?: FormData) =>
   call<T>("client", method, `/api/client${path}`, body, form);
+
+// Periods and ledger rows have no client_id. They still require a signed-in owner,
+// and authenticated() checks that the session survives the request (including any retry).
+async function finance<T>(path: string, belongsTo?: (data: T, id: string) => boolean): Promise<T> {
+  // A background refresh may beat the storage event from another tab. Let the
+  // portal check its snapshot before this request can populate the old view.
+  notifySessionChange();
+  const session = getSession("client");
+  const id = session?.client?.id;
+  if (!id || id !== session.user.client_id) throw sessionChanged();
+  const data = await authenticated("client", (owner) => raw<T>(owner, "GET", `/api/client/finances/${path}`), session);
+  if (belongsTo && !belongsTo(data, id)) throw new ApiError(409, "This report belongs to a different client.");
+  return data;
+}
+
+const report = <T extends { client_id: string }>(path: string) =>
+  finance<T>(path, (data, id) => data.client_id === id);
 
 export const clientApi = {
   home: () => c<ClientHome>("GET", "/home"),
@@ -251,17 +349,18 @@ export const clientApi = {
   uploadForTodo: (id: string, file: File) => c<TodoItem>("POST", `/todos/${id}/upload`, undefined, fileForm(file)),
 
   // Finances
-  overview: () => c<FinancialOverview>("GET", "/finances/overview"),
-  periods: () => c<PeriodInfo[]>("GET", "/finances/periods"),
-  pnl: (period?: string) => c<PnL>("GET", `/finances/pnl${qs({ period })}`),
-  balanceSheet: (asOf?: string) => c<BalanceSheet>("GET", `/finances/balance-sheet${qs({ as_of: asOf })}`),
-  cashFlow: (period?: string) => c<CashFlow>("GET", `/finances/cash-flow${qs({ period })}`),
-  ar: () => c<ArView>("GET", "/finances/ar"),
-  ap: () => c<ApView>("GET", "/finances/ap"),
+  overview: () => report<FinancialOverview>("overview"),
+  periods: () => finance<PeriodInfo[]>("periods"),
+  pnl: (period?: string) => report<PnL>(`pnl${qs({ period })}`),
+  balanceSheet: (asOf?: string) => report<BalanceSheet>(`balance-sheet${qs({ as_of: asOf })}`),
+  cashFlow: (period?: string) => report<CashFlow>(`cash-flow${qs({ period })}`),
+  ar: () => finance<ArView>("ar", (data, id) => data.invoices.every((row) => row.client_id === id)),
+  ap: () => finance<ApView>("ap", (data, id) => data.bills.every((row) => row.client_id === id)),
   accountLedger: (code: string, period?: string) =>
-    c<LedgerRow[]>("GET", `/finances/accounts/${code}/ledger${qs({ period })}`),
+    finance<LedgerRow[]>(`accounts/${code}/ledger${qs({ period })}`),
   /** The published month-end package (null until the firm closes that month). */
-  closePackage: (period?: string) => c<ClosePeriod | null>("GET", `/finances/close${qs({ period })}`),
+  closePackage: (period?: string) =>
+    finance<ClosePeriod | null>(`close${qs({ period })}`, (data, id) => !data || data.client_id === id),
 
   // Documents
   documents: () => c<Doc[]>("GET", "/documents"),
