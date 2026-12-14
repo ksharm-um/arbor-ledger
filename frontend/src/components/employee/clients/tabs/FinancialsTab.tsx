@@ -174,6 +174,10 @@ function BalanceSheetReport({ clientId, asOf, onDrill }: { clientId: string; asO
 
 function CashFlowReport({ clientId, period }: { clientId: string; period: string }) {
   const query = useApi<CashFlow>(() => employeeApi.cashFlow(clientId, period), { ...REPORT_OPTIONS, deps: [clientId, period] });
+  const subtotal = (lines: ReportLine[]) => {
+    const total = lines.reduce((sum, line) => sum + Math.abs(line.amount), 0);
+    return Math.round(total * 100) / 100;
+  };
   return (
     <Report
       query={query}
@@ -184,7 +188,9 @@ function CashFlowReport({ clientId, period }: { clientId: string; period: string
         ["Section", "Code", "Line", cf.label],
         ["", "", "Opening cash", cf.opening_cash],
         ...cf.inflows.map((l) => ["Money in", l.code, l.name, Math.abs(l.amount)]),
+        ["", "", "Total cash in", subtotal(cf.inflows)],
         ...cf.outflows.map((l) => ["Money out", l.code, l.name, -Math.abs(l.amount)]),
+        ["", "", "Total cash out", -subtotal(cf.outflows)],
         ["", "", "Net change", cf.net_change],
         ["", "", "Closing cash", cf.closing_cash],
       ]}
