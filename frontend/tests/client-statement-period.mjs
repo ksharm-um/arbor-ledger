@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { compileFunction } from "node:vm";
 import { act, createElement, Profiler } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import ts from "typescript";
 
@@ -28,12 +29,12 @@ class Element extends EventTarget {
   get buttons() { return this.tagName === "button" ? [this] : this.children.flatMap((node) => node.buttons ?? []); }
 }
 
-function loadTab(file, name, clientApi) {
+function loadTab(file, name, clientApi, page) {
   const require = createRequire(import.meta.url);
   const empty = () => null;
   const content = ({ children }) => children;
   const imports = {
-    "@/lib/api": { clientApi }, "@/components/providers/portal": { useLive() {} },
+    "@/lib/api": { clientApi }, "@/components/providers/portal": { useLive() {}, usePortal: () => page },
     get "@/lib/balance-sheet-csv"() { return load("lib/balance-sheet-csv.ts"); },
     "@/components/fx": { Reveal: content, RevealGroup: content, Figure: ({ value }) => `$${value}` },
     "./ledger-drawer": {
@@ -42,13 +43,13 @@ function loadTab(file, name, clientApi) {
     "lucide-react": { Download: empty, ArrowRight: empty, Check: empty, AlertTriangle: empty, RefreshCw: empty },
     "next/link": {}, "./spinner": { Spinner: empty }, "./tone": {}, "./bots": {}, "@/lib/bots": {},
   };
-  function load(fileName) {
+  function load(fileName, resolve = (id) => imports[id] ?? require(id)) {
     const source = readFileSync(new URL(`../src/${fileName}`, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {
       fileName, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
     });
     const exports = {};
-    compileFunction(outputText, ["require", "exports"], { filename: fileName })((id) => imports[id] ?? require(id), exports);
+    compileFunction(outputText, ["require", "exports"], { filename: fileName })(resolve, exports);
     return exports;
   }
   imports["@/lib/hooks"] = load("lib/hooks.ts");
@@ -59,21 +60,36 @@ function loadTab(file, name, clientApi) {
   imports["@/components/ui"] = { ...imports["./button"], ...load("components/ui/feedback.tsx"), Card: content, Spinner: empty };
   imports["./parts"] = load("components/client/finances/parts.tsx");
   imports["./export"] = load("components/client/finances/export.ts");
-  return load(`components/client/finances/${file}-tab.tsx`)[name];
+  const tab = load(`components/client/finances/${file}-tab.tsx`);
+  if (!page) return tab[name];
+
+  // Render the balance sheet through Finances so the request and the prefill share the same selection.
+  const pageImports = {
+    "@/components/client/finances/balance-sheet-tab": tab,
+    "@/components/client/finances/use-hash-tab": { useHashTab: () => ["balance-sheet", null, true] },
+    "@/lib/hooks": { useApi: () => ({ data: page.periods }) },
+    "@/components/ui": { PageHeader: ({ actions }) => createPortal(actions, page.header), Select: empty, Tabs: empty },
+    "@/components/domain": { statusInfo: () => ({ label: "Open" }) },
+    "@/components/shell": { AskGrokButton: ({ prefill }) => createElement("button", null, prefill) },
+    "lucide-react": { CalendarDays: empty },
+  };
+  return load("app/client/finances/page.tsx", (id) =>
+    pageImports[id] ?? imports[id] ?? (id.startsWith("@/components/client/finances/") ? {} : require(id))
+  ).default;
 }
 
-const feb = { period: "2024-02", label: "February 2024", end: "2024-02-29", date: "Feb 29, 2024" };
-const mar = { period: "2024-03", label: "March 2024", end: "2024-03-31", date: "Mar 31, 2024" };
-const apr = { period: "2024-04", label: "April 2024", end: "2024-04-30", date: "Apr 30, 2024" };
+const feb = { period: "2024-02", label: "February 2024", asOf: "2024-02-29", date: "Feb 29, 2024" };
+const mar = { period: "2024-03", label: "March 2024", asOf: "2024-03-31", date: "Mar 31, 2024" };
+const apr = { period: "2024-04", label: "April 2024", asOf: "2024-04-30", date: "Apr 30, 2024" };
 
-function sample(method, { period, label, end }, amount) {
+function sample(method, { period, label, asOf }, amount) {
   const line = { code: "1100", name: `Sample ${period}`, amount, prior: null };
   if (method === "pnl") return {
     period, label, revenue: [line], cogs: [], expenses: [], prior: null, prior_period: null,
     total_revenue: amount, total_cogs: 0, gross_profit: amount, gross_margin: 1, total_expenses: 0, net_income: amount,
   };
   if (method === "balanceSheet") return {
-    as_of: end, balanced: true, assets: [line], liabilities: [], equity: [{ ...line, code: "3000", name: "Capital" }],
+    as_of: asOf, balanced: true, assets: [line], liabilities: [], equity: [{ ...line, code: "3000", name: "Capital" }],
     total_assets: amount, total_liabilities: 0, total_equity: amount,
   };
   return { period, label, opening_cash: 0, inflows: [line], outflows: [], net_change: amount, closing_cash: amount };
@@ -86,12 +102,14 @@ for (const [file, name, method, section] of [
 ]) {
   test(`${name} shows and exports only the selected period`, async (t) => {
     let request, poll, download;
+    const balance = method === "balanceSheet";
+    const page = balance ? { client: { name: "Test Co" }, meta: { period: "2026-11", today: "2026-11-14" } } : null;
     const Tab = loadTab(file, name, {
       [method](date) {
         request = { date, ...Promise.withResolvers() };
         return request.promise;
       },
-    });
+    }, page);
     const link = { click() { download = { filename: this.download, blob: resolveObjectURL(this.href) }; }, remove() {} };
     globalThis.document = Object.assign(new EventTarget(), {
       createElement(tag) { return tag === "a" ? link : new Element(tag, this); },
@@ -103,6 +121,7 @@ for (const [file, name, method, section] of [
     });
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     const host = document.createElement("div");
+    if (page) page.header = document.createElement("header");
     const root = createRoot(host);
     t.after(async () => {
       await act(async () => root.unmount());
@@ -125,8 +144,7 @@ for (const [file, name, method, section] of [
       return { filename: download.filename, rows: (await download.blob.text()).split("\n") };
     }
 
-    const balance = method === "balanceSheet";
-    const dateFor = (month) => balance ? month.end : month.period;
+    const dateFor = (month) => balance ? month?.asOf : month.period;
     const reply = (req, month, amount) => act(async () => req.resolve(sample(method, month, amount)));
     const fail = (req) => act(async () => req.reject(new Error("Statement unavailable")));
 
@@ -135,7 +153,9 @@ for (const [file, name, method, section] of [
       // The first commit precedes the passive effect that requests the new month.
       const commits = [];
       const onRender = () => commits.push({ request, text: host.textContent });
-      const tab = createElement(Tab, { period: month.period, periodLabel: month.label, clientName: "Test Co" });
+      const { period, label } = month ?? {};
+      if (page) page.periods = month ? [{ period, label, status: "open" }] : [];
+      const tab = createElement(Tab, page ? null : { period, periodLabel: label, clientName: "Test Co" });
       await act(async () => root.render(createElement(Profiler, { id: name, onRender }, tab)));
       assert.equal(commits[0].request, previous);
       assert.notEqual(request, previous);
@@ -154,14 +174,14 @@ for (const [file, name, method, section] of [
     }
 
     async function checkReport(month, amount) {
-      assert.ok(host.textContent.includes(balance ? month.date : month.label));
+      assert.ok(host.textContent.includes(balance ? `As of ${month.date}` : month.label));
       assert.ok(host.textContent.includes(`Sample ${month.period}`));
       assert.ok(host.textContent.includes(`$${amount}.00`));
       const slug = method === "pnl" ? "profit-and-loss" : file;
       const title = balance ? "Balance sheet" : method === "pnl" ? "Profit & loss" : "Cash flow";
       const { filename, rows } = await exportCsv();
       assert.equal(filename, `test-co-${slug}-${dateFor(month)}.csv`);
-      assert.equal(rows[0], `${title},${balance ? `As of ${month.end}` : month.label},Test Co`);
+      assert.equal(rows[0], `${title},${balance ? `As of ${month.asOf}` : month.label},Test Co`);
       assert.deepEqual(rows.filter((row) => row.includes(",Sample ")), [`${section},Sample ${month.period},${amount}`]);
       if (balance) {
         assert.deepEqual(rows.slice(1), [
@@ -213,7 +233,7 @@ for (const [file, name, method, section] of [
       await t.test("client CSV includes prior totals and negative earnings to the cent", async () => {
         const req = await select(apr);
         await act(async () => req.resolve({
-          as_of: apr.end, balanced: true,
+          as_of: apr.asOf, balanced: true,
           assets: [
             { code: "1000", name: "Cash", amount: 80.1, prior: 0.1 },
             { code: "1100", name: "Receivables", amount: 40.2, prior: 0.2 },
@@ -246,7 +266,7 @@ for (const [file, name, method, section] of [
       await t.test("a zero prior on earnings gives empty sections zero prior totals", async () => {
         const req = await select(mar);
         await act(async () => req.resolve({
-          as_of: mar.end, balanced: true, assets: [], liabilities: [],
+          as_of: mar.asOf, balanced: true, assets: [], liabilities: [],
           equity: [{ code: "3900", name: "Current year earnings", amount: 0, prior: 0 }],
           total_assets: 0, total_liabilities: 0, total_equity: 0,
         }));
@@ -258,6 +278,40 @@ for (const [file, name, method, section] of [
           ",,Total equity,0,0",
           ",,Total liabilities & equity,0,0",
         ]);
+      });
+      await t.test("the balance sheet, CSV and prefill follow the portal day until month-end", async () => {
+        const nov14 = { period: "2026-11", label: "November 2026", asOf: "2026-11-14", date: "Nov 14, 2026" };
+        const nov15 = { ...nov14, asOf: "2026-11-15", date: "Nov 15, 2026" };
+        const nov30 = { ...nov14, asOf: "2026-11-30", date: "Nov 30, 2026" };
+        function checkPrefill(when) {
+          assert.equal(page.header.buttons[0].textContent, `Explain my balance sheet ${when} in plain English.`);
+        }
+
+        await reply(await select(nov14), nov14, 114);
+        await checkReport(nov14, 114);
+        checkPrefill("as of Nov 14, 2026");
+        const late = await refresh(nov14);
+        await checkReport(nov14, 114);
+
+        page.meta.today = nov15.asOf;
+        await reply(await select(nov15), nov15, 115);
+        await reply(late, nov14, 999);
+        await checkReport(nov15, 115);
+        checkPrefill("as of Nov 15, 2026");
+
+        // Without a period list, omit as_of and use the server's default date.
+        await reply(await select(), nov15, 116);
+        await checkReport(nov15, 116);
+        checkPrefill("as of Nov 15, 2026");
+
+        await reply(await select(feb), feb, 229);
+        await checkReport(feb, 229);
+        checkPrefill("at the end of February 2024");
+
+        page.meta.today = nov30.asOf;
+        await reply(await select(nov30), nov30, 130);
+        await checkReport(nov30, 130);
+        checkPrefill("at the end of November 2026");
       });
     }
   });
