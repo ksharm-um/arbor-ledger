@@ -315,3 +315,61 @@ test("employee CSV keeps missing line priors blank and totals only the available
     ",,Total liabilities & equity,15,-0.03",
   ]);
 });
+
+async function downloadCashFlow(flow) {
+  const tab = setup(statements.find(({ view }) => view === "cash_flow"));
+  tab.render();
+  tab.flush();
+  tab.request.resolve({ client_id: tab.request.client, period: tab.request.date, label: "November 2026", ...flow });
+  await tab.request.promise;
+  return tab.download(tab.render()("Button"));
+}
+
+test("employee cash flow CSV totals only current amounts with the statement signs and cents", async () => {
+  const csv = await downloadCashFlow({
+    opening_cash: 25,
+    inflows: [
+      { code: "4000", name: "Sales", amount: 0.2, prior: 18 },
+      { code: "4100", name: "Interest", amount: -0.1, prior: 0 },
+      { code: "4200", name: "Fees", amount: 0, prior: 12 },
+    ],
+    outflows: [
+      { code: "5000", name: "Supplies", amount: 0.4, prior: 9 },
+      { code: "5100", name: "Postage", amount: -0.07, prior: 0 },
+      { code: "5200", name: "Rent", amount: 0, prior: 50 },
+    ],
+    net_change: -0.17, closing_cash: 24.83,
+  });
+  assert.deepEqual(csv, {
+    filename: "cash-flow-alpha-2026-11.csv",
+    rows: [
+      "Section,Code,Line,November 2026",
+      ",,Opening cash,25",
+      "Money in,4000,Sales,0.2",
+      "Money in,4100,Interest,0.1",
+      "Money in,4200,Fees,0",
+      ",,Total cash in,0.3",
+      "Money out,5000,Supplies,-0.4",
+      "Money out,5100,Postage,-0.07",
+      "Money out,5200,Rent,0",
+      ",,Total cash out,-0.47",
+      ",,Net change,-0.17",
+      ",,Closing cash,24.83",
+    ],
+  });
+});
+
+test("employee cash flow CSV includes zero subtotals for empty sections", async () => {
+  const csv = await downloadCashFlow({ opening_cash: 25, inflows: [], outflows: [], net_change: 0, closing_cash: 25 });
+  assert.deepEqual(csv, {
+    filename: "cash-flow-alpha-2026-11.csv",
+    rows: [
+      "Section,Code,Line,November 2026",
+      ",,Opening cash,25",
+      ",,Total cash in,0",
+      ",,Total cash out,0",
+      ",,Net change,0",
+      ",,Closing cash,25",
+    ],
+  });
+});
