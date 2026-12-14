@@ -1,0 +1,250 @@
+import assert from "node:assert/strict";
+import { resolveObjectURL } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { compileFunction } from "node:vm";
+import { Children } from "react";
+import * as runtime from "react/jsx-runtime";
+import ts from "typescript";
+
+const statements = [
+  { view: "pnl", method: "pnl", table: "PnLTable", prop: "pnl" },
+  { view: "balance_sheet", method: "balanceSheet", table: "BalanceSheetTable", prop: "bs", asOf: true },
+  { view: "cash_flow", method: "cashFlow", table: "CashFlowTable", prop: "cf" },
+  { view: "trial_balance", method: "trialBalance", table: "TrialBalanceTable", prop: "tb", asOf: true },
+];
+
+function sample(view, client, date, amount) {
+  const code = String(1000 + amount);
+  const name = `Sample ${client} ${date}`;
+  const line = { code, name, amount, prior: null };
+  const month = { client_id: client, period: date, label: date };
+  const day = { client_id: client, as_of: date, balanced: true };
+  switch (view) {
+    case "pnl":
+      return {
+        data: {
+          ...month, revenue: [line], cogs: [], expenses: [], prior_period: null, prior: null,
+          total_revenue: amount, total_cogs: 0, gross_profit: amount, gross_margin: 1, total_expenses: 0, net_income: amount,
+        },
+        row: `Revenue,${code},${name},${amount},`,
+      };
+    case "balance_sheet":
+      return {
+        data: {
+          ...day, assets: [line], liabilities: [], equity: [{ ...line, code: "3000", name: "Capital" }],
+          total_assets: amount, total_liabilities: 0, total_equity: amount,
+        },
+        row: `Assets,${code},${name},${amount},`,
+      };
+    case "cash_flow":
+      return {
+        data: { ...month, opening_cash: amount, inflows: [line], outflows: [], net_change: amount, closing_cash: 2 * amount },
+        row: `Money in,${code},${name},${amount}`,
+      };
+    case "trial_balance":
+      return {
+        data: {
+          ...day, total_debit: amount, total_credit: amount, rows: [
+            { code, name, type: "asset", debit: amount, credit: 0 },
+            { code: "3000", name: "Capital", type: "equity", debit: 0, credit: amount },
+          ],
+        },
+        row: `${code},${name},asset,${amount},0`,
+      };
+  }
+}
+
+// Render the tab's own report components, including CardHeader's action slot.
+function elements(node) {
+  if (!node?.props) return [];
+  const { type, props } = node;
+  if (typeof type === "function") return elements(type(props));
+  return [node, ...Children.toArray([props.children, props.action]).flatMap(elements)];
+}
+
+function setup({ view, method }) {
+  let request, poll, csv;
+  const employeeApi = {
+    [method](client, date) {
+      request = { client, date, ...Promise.withResolvers() };
+      return request.promise;
+    },
+  };
+  const meta = { period: "2026-11", today: "2026-11-14" };
+  const portal = { usePortal: () => ({ meta }), useLive() {} };
+  const window = { addEventListener() {}, setInterval(fn) { poll = fn; } };
+  const link = { click() { csv = resolveObjectURL(this.href).text(); }, remove() {} };
+  const document = { addEventListener() {}, createElement: () => link, body: { appendChild() {} } };
+
+  // As in ledger-filter-export.mjs, keep hook state across renders and defer effects.
+  let cursor;
+  const slots = [], effects = [];
+  const slot = (current) => (slots[cursor++] ??= { current });
+  const react = {
+    useId: () => "financials", useRef: slot, useCallback: (fn) => slot(fn).current,
+    useState(initial) {
+      const state = slot(initial);
+      return [state.current, (next) => { state.current = typeof next === "function" ? next(state.current) : next; }];
+    },
+    useEffect(fn, deps) {
+      const last = slot();
+      if (!deps || !last.current || deps.some((dep, i) => !Object.is(dep, last.current[i]))) effects.push(fn);
+      last.current = deps;
+    },
+  };
+
+  function load(fileName, resolve) {
+    const source = readFileSync(new URL(`../src/${fileName}`, import.meta.url), "utf8");
+    const { outputText } = ts.transpileModule(source, {
+      fileName, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    });
+    const exports = {};
+    compileFunction(outputText, ["require", "exports", "window", "document"], { filename: fileName })(resolve, exports, window, document);
+    return exports;
+  }
+  const require = createRequire(import.meta.url);
+  const bots = load("lib/bots.ts", require);
+  const format = load("lib/format.ts", (name) => name === "./bots" ? bots : require(name));
+  const imports = {
+    react, "react/jsx-runtime": runtime, "@/lib/api": { employeeApi }, "@/components/providers/portal": portal,
+    "@/lib/format": format, "@/lib/utils": format,
+    "@/lib/hooks": load("lib/hooks.ts", (name) => name === "react" ? react : portal),
+  };
+  const components = new Proxy({}, { get: (_, name) => name });
+  const { FinancialsTab } = load("components/employee/clients/tabs/FinancialsTab.tsx", (name) => imports[name] ?? components);
+
+  const drills = [];
+  const props = {
+    view, clientId: "alpha", period: meta.period, periods: ["2026-11", "2026-10"].map((period) => ({ period })),
+    onChange(next) { Object.assign(props, next); },
+    onDrill(...args) { drills.push(args); },
+  };
+  return {
+    props, meta, drills, format,
+    get request() { return request; },
+    poll: () => poll(),
+    render() {
+      cursor = 0;
+      const nodes = elements(FinancialsTab(props));
+      return (type) => nodes.find((node) => node.type === type)?.props;
+    },
+    flush() { effects.splice(0).forEach((effect) => effect()); },
+    async download(button) {
+      csv = undefined;
+      button.onClick();
+      return { filename: link.download, rows: (await csv).split("\n") };
+    },
+  };
+}
+
+for (const statement of statements) {
+  const { view, table, prop, asOf } = statement;
+  test(`${view} shows and exports only the selected client and ${asOf ? "as-of date" : "period"}`, async () => {
+    const tab = setup(statement);
+    const november = asOf ? "2026-11-14" : "2026-11";
+    const october = asOf ? "2026-10-31" : "2026-10";
+
+    function commit() {
+      const get = tab.render();
+      tab.flush();
+      return get;
+    }
+    function checkRequest(date) {
+      assert.equal(tab.request.client, tab.props.clientId);
+      assert.equal(tab.request.date, date);
+    }
+    function checkTitle(get, date) {
+      const label = asOf ? tab.format.dateLong(date) : tab.format.periodLabel(date);
+      assert.ok(get("CardHeader").title.endsWith(label));
+    }
+    function checkHidden(get) {
+      assert.ok(!get("Button"), "Export CSV must be absent for a different request");
+      assert.ok(!get("dl") && !get("Money"), "no stale figures");
+      assert.ok(!get(table), "no stale rows or account drill-downs");
+    }
+    function checkLoading(get) {
+      checkHidden(get);
+      assert.ok(get("LoadingBlock"));
+      assert.ok(!get("ErrorState"));
+    }
+    function change(date) {
+      const previous = tab.request;
+      const first = tab.render();
+      assert.equal(tab.request, previous);
+      checkTitle(first, date);
+      checkLoading(first); // New selection, before useApi runs its effects.
+      tab.flush();
+      assert.notEqual(tab.request, previous);
+      checkRequest(date);
+      checkLoading(commit()); // New request still unresolved.
+    }
+    async function checkReport(date, amount) {
+      const { clientId, period } = tab.props;
+      const { data, row } = sample(view, clientId, date, amount);
+      const get = commit();
+      checkTitle(get, date);
+      assert.equal(get("Money").value, amount);
+      const report = get(table)[prop];
+      assert.deepEqual(report, data);
+      if (view === "pnl" || view === "balance_sheet") {
+        const line = (report.revenue ?? report.assets)[0];
+        get(table).onLineClick(line);
+        assert.deepEqual(tab.drills.pop(), [line.code, view === "pnl" ? period : ""]);
+      }
+      const button = get("Button");
+      assert.equal(button.children, "Export CSV");
+      assert.ok(!button.disabled);
+      const { filename, rows } = await tab.download(button);
+      assert.equal(filename, `${view.replaceAll("_", "-")}-${clientId}-${date}.csv`);
+      assert.deepEqual(rows.filter((r) => r.includes("Sample ")), [row]);
+      return get;
+    }
+    async function reply(date, amount) {
+      checkRequest(date);
+      tab.request.resolve(sample(view, tab.props.clientId, date, amount).data);
+      await tab.request.promise;
+      return checkReport(date, amount);
+    }
+
+    checkLoading(commit());
+    await reply(november, 11);
+    const initial = tab.request;
+    tab.poll();
+    const late = tab.request;
+    assert.notEqual(late, initial);
+    checkRequest(november);
+    const current = await checkReport(november, 11); // Same-key refresh keeps the good data.
+
+    current("Select").onChange({ target: { value: "2026-10" } });
+    change(october);
+    await reply(october, 10);
+    late.resolve(sample(view, "alpha", november, 99).data);
+    await late.promise;
+    await checkReport(october, 10);
+
+    tab.props.clientId = "beta";
+    change(october);
+    const failed = tab.request;
+    const error = new Error("Unavailable");
+    failed.reject(error);
+    await assert.rejects(failed.promise, error);
+    const failure = commit();
+    checkHidden(failure);
+    assert.equal(failure("ErrorState").error, error);
+    failure("ErrorState").onRetry();
+    assert.notEqual(tab.request, failed);
+    checkLoading(commit());
+    const retried = await reply(october, 20);
+
+    if (asOf) {
+      retried("Select").onChange({ target: { value: "2026-11" } });
+      change(november);
+      await reply(november, 21);
+      tab.meta.today = "2026-11-15";
+      change("2026-11-15");
+      await reply("2026-11-15", 22);
+    }
+  });
+}
