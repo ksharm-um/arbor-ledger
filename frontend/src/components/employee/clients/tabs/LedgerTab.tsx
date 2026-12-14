@@ -213,7 +213,7 @@ export function LedgerTab({
   const [status, setStatus] = useState<StatusFilter>("all");
   const { data, error, loading, refreshing, refresh } = useApi(
     () => employeeApi.ledger(clientId, { period: period || undefined, account: account || undefined }),
-    { deps: [clientId, period, account], topics: ["finance", "workflows", "approvals"] },
+    { deps: [clientId, period, account], topics: ["finance", "workflows", "approvals"], keepPrevious: false },
   );
 
   const entries = useMemo(() => data ?? [], [data]);
