@@ -123,6 +123,7 @@ function PnlReport({ clientId, period, onDrill }: { clientId: string; period: st
         ...lineRows("Cost of goods sold", pnl.cogs),
         ["Cost of goods sold", "", "Total COGS", pnl.total_cogs, pnl.prior?.total_cogs ?? null],
         ["", "", "Gross profit", pnl.gross_profit, pnl.prior?.gross_profit ?? null],
+        ["", "", "Gross margin (ratio)", pnl.gross_margin, pnl.prior?.gross_margin ?? null],
         ...lineRows("Operating expenses", pnl.expenses),
         ["Operating expenses", "", "Total expenses", pnl.total_expenses, pnl.prior?.total_expenses ?? null],
         ["", "", "Net income", pnl.net_income, pnl.prior?.net_income ?? null],
