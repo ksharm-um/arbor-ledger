@@ -260,6 +260,65 @@ for (const statement of statements) {
   });
 }
 
+async function downloadPnl(tab, pnl) {
+  tab.render();
+  tab.flush();
+  const { client, date } = tab.request;
+  tab.request.resolve({ client_id: client, period: date, label: tab.format.periodLabel(date), ...pnl });
+  await tab.request.promise;
+  return tab.download(tab.render()("Button"));
+}
+
+test("employee P&L CSV keeps both gross margin ratios at report precision after gross profit", async () => {
+  const tab = setup(statements.find(({ view }) => view === "pnl"));
+  const csv = await downloadPnl(tab, {
+    revenue: [{ code: "4000", name: "Sales", amount: 70, prior: 30 }],
+    cogs: [{ code: "5000", name: "Supplies", amount: 80, prior: 20 }],
+    expenses: [{ code: "6000", name: "Rent", amount: 5, prior: 4 }],
+    // Dividing gross profit by revenue again would give different digits.
+    total_revenue: 70, total_cogs: 80, gross_profit: -10, gross_margin: -0.14285714, total_expenses: 5, net_income: -15,
+    prior_period: "2026-10",
+    prior: { total_revenue: 30, total_cogs: 20, gross_profit: 10, gross_margin: 0.33333333, total_expenses: 4, net_income: 6 },
+  });
+  assert.deepEqual(csv, {
+    filename: "pnl-alpha-2026-11.csv",
+    rows: [
+      "Section,Code,Account,November 2026,October 2026",
+      "Revenue,4000,Sales,70,30",
+      "Revenue,,Total revenue,70,30",
+      "Cost of goods sold,5000,Supplies,80,20",
+      "Cost of goods sold,,Total COGS,80,20",
+      ",,Gross profit,-10,10",
+      ",,Gross margin (ratio),-0.14285714,0.33333333",
+      "Operating expenses,6000,Rent,5,4",
+      "Operating expenses,,Total expenses,5,4",
+      ",,Net income,-15,6",
+    ],
+  });
+});
+
+test("employee P&L CSV distinguishes zero margins from a missing prior when the period changes", async () => {
+  const tab = setup(statements.find(({ view }) => view === "pnl"));
+  const october = { total_revenue: 10, total_cogs: 10, gross_profit: 0, gross_margin: 0, total_expenses: 0, net_income: 0 };
+  const november = await downloadPnl(tab, {
+    revenue: [{ code: "4000", name: "Sales", amount: 20, prior: 10 }],
+    cogs: [{ code: "5000", name: "Supplies", amount: 10, prior: 10 }],
+    expenses: [], total_revenue: 20, total_cogs: 10, gross_profit: 10, gross_margin: 0.5, total_expenses: 0, net_income: 10,
+    prior_period: "2026-10", prior: october,
+  });
+  assert.deepEqual(november.rows.filter((row) => row.includes("Gross margin")), [",,Gross margin (ratio),0.5,0"]);
+
+  tab.render()("Select").onChange({ target: { value: "2026-10" } });
+  const csv = await downloadPnl(tab, {
+    ...october, prior_period: null, prior: null,
+    revenue: [{ code: "4000", name: "Sales", amount: 10, prior: null }],
+    cogs: [{ code: "5000", name: "Supplies", amount: 10, prior: null }],
+    expenses: [],
+  });
+  assert.equal(csv.filename, "pnl-alpha-2026-10.csv");
+  assert.deepEqual(csv.rows.filter((row) => row.includes("Gross margin")), [",,Gross margin (ratio),0,"]);
+});
+
 async function downloadBalanceSheet(sheet) {
   const tab = setup(statements.find(({ view }) => view === "balance_sheet"));
   tab.render();
