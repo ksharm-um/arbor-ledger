@@ -57,10 +57,15 @@ function loadTab(file, name, clientApi, page) {
   imports["@/components/domain"] = load("components/domain/reports.tsx");
   imports["./button"] = load("components/ui/button.tsx");
   imports["@/components/ui"] = { ...imports["./button"], ...load("components/ui/feedback.tsx"), Card: content, Spinner: empty };
-  if (page?.getSession) {
+  if (!clientApi) {
+    // Exercise the real transport and session storage. Only the event stream stays disconnected.
+    page.api = imports["@/lib/api"] = { ...load("lib/api.ts"), subscribe() {} };
+    clientApi = page.api.clientApi;
+  }
+  if (page?.getSession || page?.api) {
     // Let the real portal adopt a different stored session and broadcast its background refresh.
     const { getSession } = page;
-    Object.assign(imports["@/lib/api"], {
+    if (getSession) Object.assign(imports["@/lib/api"], {
       getSession, ensureSession: getSession, publicApi: { me: getSession, meta: () => page.meta }, subscribe() {},
     });
     imports["next/navigation"] = { usePathname: () => "/client/finances" };
@@ -93,10 +98,14 @@ function loadTab(file, name, clientApi, page) {
   const Page = load("app/client/finances/page.tsx", (id) =>
     pageImports[id] ?? imports[id] ?? (id.startsWith("@/components/client/finances/") ? {} : require(id))
   ).default;
-  if (!page.getSession) return Page;
-  const { PortalProvider } = imports["@/components/providers/portal"];
+  if (!page.getSession && !page.api) return Page;
+  const { PortalProvider, usePortal } = imports["@/components/providers/portal"];
+  function Identity() {
+    const { client } = usePortal();
+    return createPortal(client?.name, page.header);
+  }
   return function PortalPage() {
-    return createElement(PortalProvider, { portal: "client" }, createElement(Page));
+    return createElement(PortalProvider, { portal: "client" }, createElement(Identity), createElement(Page));
   };
 }
 
@@ -440,4 +449,231 @@ test("a stored session change drops the previous client's periods, P&L, drill-do
   await checkReport("Beta Studio", "beta-studio", "B sales", 222);
   await fail(requests.pnl);
   await checkReport("Beta Studio", "beta-studio", "B sales", 222);
+});
+
+function owner(id, name, token = id) {
+  return { token, user: { id: `owner-${id}`, role: "client", client_id: id, name: `Owner ${id}` }, client: { id, name } };
+}
+const larch = owner("l", "Larch");
+const cedar = owner("c", "Cedar");
+const birch = owner("b", "Birch Labs");
+
+function report(session) {
+  const amount = session.client.id === "b" ? 742.39 : 168.98;
+  return { ...sample("pnl", apr, amount, `${session.client.name} sales`), client_id: session.client.id };
+}
+
+function mockPortal(t, initial) {
+  const view = mount(t, "pnl");
+  const storage = new Map();
+  const writes = [];
+  window.localStorage = {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem(key, value) { storage.set(key, value); writes.push(JSON.parse(value)); },
+    removeItem(key) { storage.delete(key); },
+  };
+  const pending = [];
+  t.mock.method(globalThis, "fetch", (url, { headers, body }) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/meta") return Promise.resolve(Response.json({ period: apr.period, today: apr.asOf }));
+    const { promise, resolve } = Promise.withResolvers();
+    pending.push({
+      path, token: headers.Authorization?.slice(7), body: body && JSON.parse(body),
+      reply: (data, status = 200) => act(async () => resolve(Response.json(data, { status }))),
+    });
+    return promise;
+  });
+  function take(path) {
+    const index = pending.findIndex((req) => req.path.endsWith("/" + path));
+    assert.notEqual(index, -1, `Expected ${path}, pending: ${pending.map((req) => req.path)}`);
+    return pending.splice(index, 1)[0];
+  }
+  const page = { header: view.header };
+  const Page = loadTab("pnl", "PnlTab", null, page);
+  const { api } = page;
+  if (initial) api.setSession("client", initial);
+
+  async function start() {
+    await act(async () => view.root.render(createElement(Page)));
+    return take("auth/me");
+  }
+  async function switchTo(session) {
+    window.localStorage.setItem("arbor.session.client", JSON.stringify(session));
+    await act(async () => window.dispatchEvent(new Event("storage")));
+    await act(async () => view.flushTimers());
+  }
+  async function checkBirch() {
+    const csv = await view.exportCsv();
+    assert.equal(csv?.filename, "birch-labs-profit-and-loss-2024-04.csv");
+    assert.equal(csv.rows[0], "Profit & loss,April 2024,Birch Labs");
+    assert.equal(csv.rows.at(-1), ",,Net income,742.39");
+    assert.ok(csv.rows.includes("Revenue,1100,Birch Labs sales,742.39"));
+    assert.match(view.header.textContent, /Birch Labs/);
+    assert.match(view.header.textContent, /Tab: pnl/);
+    assert.match(view.host.textContent, /Birch Labs sales/);
+    assert.doesNotMatch(view.host.textContent, /Larch|Cedar|168\.98/);
+  }
+  return { ...view, api, writes, start, switchTo, checkBirch, take, has: (path) => pending.some((r) => r.path.endsWith("/" + path)) };
+}
+
+for (const previous of [larch, cedar]) {
+  test(`a late ${previous.client.name} 401 cannot replace Birch during periods or relabel its CSV`, async (t) => {
+    const app = mockPortal(t, previous);
+    await (await app.start()).reply(previous);
+    await app.take("periods").reply([apr]);
+    if (previous === cedar) {
+      await app.take("pnl").reply(report(cedar));
+      await act(async () => app.poll()); // Cedar's background refresh
+      app.take("periods");
+    }
+    const late = app.take("pnl");
+    assert.equal(late.token, previous.token);
+    await app.switchTo(birch);
+    const periods = app.take("periods");
+    assert.equal(periods.token, birch.token);
+    assert.equal(await app.exportCsv(), undefined);
+    await late.reply({ detail: "Expired" }, 401);
+    // If the stale request logs in again, let it finish before Birch's periods.
+    if (app.has("demo-login")) {
+      await app.take("demo-login").reply(larch);
+      await app.take("pnl").reply(report(larch));
+    }
+    await periods.reply([apr]);
+    const pnl = app.take("pnl");
+    await pnl.reply(report(pnl.token === birch.token ? birch : larch));
+    await app.checkBirch();
+    assert.deepEqual(app.api.getSession("client"), birch);
+    assert.deepEqual(app.writes, [previous, birch]);
+  });
+}
+
+test("sign-out while periods load cannot fetch or export the default client's report", async (t) => {
+  const app = mockPortal(t, birch);
+  await (await app.start()).reply(birch);
+  const periods = app.take("periods");
+  window.localStorage.removeItem("arbor.session.client"); // before the storage event or the poll
+  await periods.reply([apr]);
+  if (app.has("demo-login")) await app.take("demo-login").reply(larch);
+  if (app.has("pnl")) await app.take("pnl").reply(report(larch));
+  assert.equal(await app.exportCsv(), undefined);
+  assert.doesNotMatch(app.host.textContent, /sales|168\.98/);
+  assert.equal(app.api.getSession("client"), null);
+  await app.switchTo(birch);
+  await app.take("periods").reply([apr]);
+  await app.take("pnl").reply(report(birch));
+  await app.checkBirch();
+});
+
+test("startup revalidates the new token instead of saving an old /auth/me identity with it", async (t) => {
+  const app = mockPortal(t, larch);
+  const old = await app.start();
+  assert.equal(old.token, larch.token);
+  await app.switchTo(birch);
+  await old.reply(larch);
+  const current = app.has("auth/me") && app.take("auth/me");
+  if (current) await current.reply({ ...birch, token: "newly-issued-by-me" });
+  await app.take("periods").reply([apr]);
+  await app.take("pnl").reply(report(birch));
+  await act(async () => { app.poll(); app.poll(); });
+  await app.checkBirch();
+  assert.equal(current.token, birch.token);
+  assert.deepEqual(app.api.getSession("client"), birch);
+  assert.deepEqual(app.writes, [larch, birch]);
+});
+
+test("a current 401 recovers the same owner once, and rejects the wrong report even on retry", async (t) => {
+  const app = mockPortal(t, birch);
+  await (await app.start()).reply(birch);
+  await app.take("periods").reply([apr]);
+  await app.take("pnl").reply({}, 401);
+  const login = app.take("demo-login");
+  assert.deepEqual(login.body, { role: "client", user_id: birch.user.id });
+  const renewed = { ...birch, token: "renewed" };
+  await login.reply(renewed);
+  const retry = app.take("pnl");
+  assert.equal(retry.token, renewed.token);
+  await retry.reply(report(larch));
+  assert.doesNotMatch(app.host.textContent, /Larch|168\.98|Export CSV/);
+  await act(async () => app.click("Try again"));
+  const manual = app.take("pnl");
+  assert.equal(manual.token, renewed.token);
+  await manual.reply(report(birch));
+  await app.checkBirch();
+  await act(async () => app.poll());
+  await app.take("pnl").reply({}, 401);
+  await app.take("demo-login").reply({ ...birch, token: "renewed-again" });
+  await app.take("pnl").reply({}, 401);
+  assert.ok(!app.has("demo-login"));
+  await app.checkBirch(); // a failed same-client refresh keeps the valid CSV
+});
+
+test("a login that falls back to another demo client cannot retry a Birch request", async (t) => {
+  const app = mockPortal(t, birch);
+  await (await app.start()).reply(birch);
+  const periods = app.take("periods");
+  const other = app.api.clientApi.home();
+  await app.take("home").reply({}, 401);
+  const rejected = assert.rejects(other);
+  await app.take("demo-login").reply(larch);
+  await rejected;
+  assert.ok(!app.has("home"));
+  assert.deepEqual(app.api.getSession("client"), birch);
+  await periods.reply([apr]);
+  await app.take("pnl").reply(report(birch));
+  await app.checkBirch();
+});
+
+for (const replacement of [cedar, null]) {
+  test(`a delayed recovery cannot overwrite ${replacement ? "a switch" : "sign-out"} or issue a retry`, async (t) => {
+    const app = mockPortal(t, birch);
+    const rejected = assert.rejects(app.api.clientApi.pnl(apr.period));
+    await app.take("pnl").reply({}, 401);
+    const login = app.take("demo-login");
+    if (replacement) app.api.setSession("client", replacement);
+    else app.api.clearSession("client");
+    await login.reply({ ...birch, token: "too-late" });
+    await rejected;
+    assert.deepEqual(app.api.getSession("client"), replacement);
+    assert.ok(!app.has("pnl"));
+  });
+}
+
+test("a switched session rejects a successful but superseded retry", async (t) => {
+  const app = mockPortal(t, birch);
+  const rejected = assert.rejects(app.api.clientApi.pnl(apr.period));
+  await app.take("pnl").reply({}, 401);
+  await app.take("demo-login").reply({ ...birch, token: "renewed" });
+  const retry = app.take("pnl");
+  assert.equal(retry.token, "renewed");
+  app.api.setSession("client", cedar);
+  await retry.reply(report(birch));
+  await rejected;
+  assert.deepEqual(app.api.getSession("client"), cedar);
+});
+
+test("normal default and selected logins remain separate by portal and the latest selection wins", async (t) => {
+  const { api, take } = mockPortal(t);
+  const client = api.ensureSession("client");
+  const first = take("demo-login");
+  assert.deepEqual(first.body, { role: "client", user_id: null });
+  await first.reply(larch);
+  assert.deepEqual(await client, larch);
+  assert.deepEqual(await api.ensureSession("client"), larch);
+  const stale = assert.rejects(api.demoLogin("client", cedar.user.id));
+  const late = take("demo-login");
+  const selected = api.demoLogin("client", birch.user.id);
+  const current = take("demo-login");
+  assert.deepEqual(current.body, { role: "client", user_id: birch.user.id });
+  const employee = { token: "staff", user: { id: "staff", role: "employee", client_id: null }, client: null };
+  const staff = api.demoLogin("employee");
+  const login = take("demo-login");
+  assert.deepEqual(login.body, { role: "employee", user_id: null });
+  await login.reply(employee);
+  assert.deepEqual(await staff, employee);
+  await current.reply(birch);
+  assert.deepEqual(await selected, birch);
+  await late.reply(cedar);
+  await stale;
+  assert.deepEqual(api.getSession("client"), birch);
+  assert.deepEqual(api.getSession("employee"), employee);
 });
