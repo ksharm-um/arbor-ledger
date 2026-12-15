@@ -15,7 +15,7 @@ import { PnlTab } from "@/components/client/finances/pnl-tab";
 import { ReceivablesTab } from "@/components/client/finances/receivables-tab";
 import { useHashTab } from "@/components/client/finances/use-hash-tab";
 import { clientApi } from "@/lib/api";
-import { periodLabel as formatPeriod } from "@/lib/format";
+import { dateLong, periodEnd, periodLabel as formatPeriod } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
 type TabId = "overview" | "pnl" | "balance-sheet" | "cash-flow" | "ar" | "ap";
@@ -34,11 +34,12 @@ const TABS: { id: TabId; label: string }[] = [
 /** tabs whose content depends on the period picker */
 const PERIOD_TABS = new Set<TabId>(["overview", "pnl", "balance-sheet", "cash-flow"]);
 
-function grokPrompt(tab: TabId, label: string): string {
+function grokPrompt(tab: TabId, label: string, inProgressDate?: string): string {
   switch (tab) {
     case "pnl":
       return `Why did my profit change in ${label}?`;
     case "balance-sheet":
+      if (inProgressDate) return `Explain my balance sheet as of ${dateLong(inProgressDate)} in plain English.`;
       return `Explain my balance sheet at the end of ${label} in plain English.`;
     case "cash-flow":
       return `Where did my cash go in ${label}?`;
@@ -62,7 +63,10 @@ export default function ClientFinancesPage() {
   const info = list.find((p) => p.period === picked) ?? list[0];
   // if the list cannot be loaded the reports still work: the API falls back to the current period
   const period = info?.period;
-  const label = info?.label ?? formatPeriod(period ?? meta.period);
+  const active = period ?? meta.period;
+  const label = info?.label ?? formatPeriod(active);
+  const end = periodEnd(active);
+  const inProgressDate = active === meta.period && meta.today < end ? meta.today : undefined;
   const showPeriod = PERIOD_TABS.has(tab);
   const clientName = client?.name;
 
@@ -103,7 +107,7 @@ export default function ClientFinancesPage() {
                 </Select>
               </label>
             ) : null}
-            <AskGrokButton prefill={grokPrompt(tab, label)}>Ask Grok Bot</AskGrokButton>
+            <AskGrokButton prefill={grokPrompt(tab, label, inProgressDate)}>Ask Grok Bot</AskGrokButton>
           </>
         }
       />
@@ -119,7 +123,7 @@ export default function ClientFinancesPage() {
           ) : tab === "pnl" ? (
             <PnlTab period={period} periodLabel={label} clientName={clientName} />
           ) : tab === "balance-sheet" ? (
-            <BalanceSheetTab period={period} periodLabel={label} clientName={clientName} />
+            <BalanceSheetTab period={period} asOf={inProgressDate ?? end} periodLabel={label} clientName={clientName} />
           ) : tab === "cash-flow" ? (
             <CashFlowTab period={period} clientName={clientName} />
           ) : tab === "ar" ? (

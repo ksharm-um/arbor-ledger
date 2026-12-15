@@ -6,7 +6,7 @@ import { Button, Card, ErrorState } from "@/components/ui";
 import { BalanceSheetTable } from "@/components/domain";
 import { RevealGroup } from "@/components/fx";
 import { clientApi } from "@/lib/api";
-import { periodEnd, periodLabel as formatPeriod } from "@/lib/format";
+import { periodLabel as formatPeriod } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { exportBalanceSheet } from "./export";
 import { LedgerDrawer, type LedgerTarget } from "./ledger-drawer";
@@ -15,17 +15,20 @@ import { CardTitle, EquationStrip, Refreshing, TabLoading } from "./parts";
 /** Finances > Balance sheet: own − owe = left in plain English, then the statement with drill-down and CSV export. */
 export function BalanceSheetTab({
   period,
+  asOf,
   periodLabel,
   clientName,
 }: {
   period: string | undefined;
+  asOf: string;
   periodLabel: string;
   clientName: string | null | undefined;
 }) {
-  const asOf = period ? periodEnd(period) : undefined;
-  const { data: bs, error, loading, refreshing, refresh } = useApi(() => clientApi.balanceSheet(asOf), {
-    deps: [asOf],
+  // If the period list is unavailable, let the server default to today.
+  const { data: bs, error, loading, refreshing, refresh } = useApi(() => clientApi.balanceSheet(period ? asOf : undefined), {
+    deps: [period, asOf],
     topics: ["finance"],
+    keepPrevious: false,
   });
   const [target, setTarget] = useState<LedgerTarget | null>(null);
 
