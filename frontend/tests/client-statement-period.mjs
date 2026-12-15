@@ -71,6 +71,7 @@ function loadTab(file, name, clientApi, page) {
     // Let the real portal adopt a different stored session and broadcast its background refresh.
     const { getSession } = page;
     if (getSession) Object.assign(imports["@/lib/api"], {
+      sameOwner: load("lib/api.ts").sameOwner,
       getSession, ensureSession: getSession, publicApi: { me: getSession, meta: () => page.meta }, subscribe() {},
     });
     imports["next/navigation"] = { usePathname: () => "/client/finances" };
@@ -499,8 +500,10 @@ function mockPortal(t, initial, options) {
     removeItem(key) { storage.delete(key); },
   };
   const pending = [];
-  t.mock.method(globalThis, "fetch", (url, { headers, body }) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", (url, { method, headers, body }) => {
     const path = new URL(url).pathname;
+    requests.push(`${method} ${path}`);
     if (path === "/api/meta") return Promise.resolve(Response.json({ period: apr.period, today: apr.asOf }));
     const { promise, resolve } = Promise.withResolvers();
     pending.push({
@@ -539,7 +542,7 @@ function mockPortal(t, initial, options) {
     assert.match(view.host.textContent, /Birch Labs sales/);
     assert.doesNotMatch(view.host.textContent, /Larch|Cedar|168\.98/);
   }
-  return { ...view, api, writes, start, switchTo, checkBirch, take, has: (path) => pending.some((r) => r.path.endsWith("/" + path)) };
+  return { ...view, api, writes, requests, start, switchTo, checkBirch, take, has: (path) => pending.some((r) => r.path.endsWith("/" + path)) };
 }
 
 for (const previous of [larch, cedar]) {
@@ -666,6 +669,32 @@ test("a current 401 recovers the same owner once, and rejects the wrong report e
   await app.take("pnl").reply({}, 401);
   assert.ok(!app.has("demo-login"));
   await app.checkBirch(); // a failed same-client refresh keeps the valid CSV
+});
+
+test("persistent P&L 401s stop after one renewal until a manual retry", async (t) => {
+  const app = mockPortal(t, birch, { shell: true });
+  await (await app.start()).reply(birch);
+  await app.take("todos").reply({ pending: [] });
+  await app.take("activity").reply([]);
+  const before = app.requests.length;
+  await app.take("periods").reply([apr]);
+  // Keep rejecting any new P&L requests for six debounce intervals, without a poll or user input.
+  for (let tick = 0; tick < 6; tick++) {
+    if (app.has("pnl")) {
+      await app.take("pnl").reply({}, 401);
+      await app.take("demo-login").reply({ ...birch, token: `renewed-${tick}` });
+      await app.take("pnl").reply({}, 401);
+    }
+    await act(async () => app.flushTimers(250));
+  }
+  const pnl = "GET /api/client/finances/pnl";
+  assert.deepEqual(app.requests.slice(before), [pnl, "POST /api/auth/demo-login", pnl]);
+  assert.equal(await app.exportCsv(), undefined);
+  await act(async () => app.click("Try again"));
+  const manual = app.take("pnl");
+  assert.equal(manual.token, "renewed-0");
+  await manual.reply(report(birch));
+  await app.checkBirch();
 });
 
 test("a login that falls back to another demo client cannot retry a Birch request", async (t) => {

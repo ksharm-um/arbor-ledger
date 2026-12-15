@@ -117,7 +117,7 @@ function sessionChanged(): ApiError {
   return new ApiError(409, "The signed-in account changed. Please try again.");
 }
 
-function sameOwner(a: Session, b: Session): boolean {
+export function sameOwner(a: Session, b: Session): boolean {
   return a.user.id === b.user.id && a.client?.id === b.client?.id && a.user.client_id === b.user.client_id;
 }
 

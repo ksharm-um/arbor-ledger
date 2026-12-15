@@ -20,7 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { CircleAlert, CircleCheck, Info, RefreshCw, TriangleAlert, X } from "lucide-react";
-import { API_BASE, ApiError, demoLogin, ensureSession, getSession, publicApi, SESSION_CHANGE, setSession, subscribe } from "@/lib/api";
+import { API_BASE, ApiError, demoLogin, ensureSession, getSession, publicApi, sameOwner, SESSION_CHANGE, setSession, subscribe } from "@/lib/api";
 import { demoNow, setDemoToday } from "@/lib/format";
 import { ThemeScope, useSystemAppearance, useTheme, type ThemeName } from "@/lib/theme";
 import type { Client, LiveEvent, Meta, Portal, Session, User, WaitingOn } from "@/lib/types";
@@ -524,8 +524,10 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
     return watchSession(() => {
       const next = getSession(portal);
       if (next === previous) return;
+      // A renewal already retries the failed request. Refetching every topic would start recovery again.
+      const ownerChanged = next && (!previous || !sameOwner(previous, next));
       previous = next;
-      if (next) {
+      if (ownerChanged) {
         bus.emit({
           type: "session.changed",
           topics: ALL_TOPICS,
