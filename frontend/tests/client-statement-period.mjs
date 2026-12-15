@@ -51,13 +51,13 @@ function loadTab(file, name, clientApi, page) {
     },
     "next/link": content, "./spinner": { Spinner: empty }, "./tone": {}, "./bots": {}, "@/lib/bots": {},
   };
-  function load(fileName, resolve = (id) => imports[id] ?? require(id)) {
+  function load(fileName, resolve = (id) => imports[id] ?? require(id), tabWindow = window) {
     const source = readFileSync(new URL(`../src/${fileName}`, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {
       fileName, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
     });
     const exports = {};
-    compileFunction(outputText, ["require", "exports"], { filename: fileName })(resolve, exports);
+    compileFunction(outputText, ["require", "exports", "window"], { filename: fileName })(resolve, exports, tabWindow);
     return exports;
   }
   imports["@/lib/format"] = imports["@/lib/utils"] = load("lib/format.ts");
@@ -66,15 +66,22 @@ function loadTab(file, name, clientApi, page) {
   imports["./button"] = load("components/ui/button.tsx");
   imports["@/components/ui"] = { ...imports["./button"], ...load("components/ui/feedback.tsx"), Card: content, Spinner: empty };
   if (!clientApi) {
-    // Exercise the real transport and session storage. Only the event stream stays disconnected.
-    page.api = imports["@/lib/api"] = { ...load("lib/api.ts"), subscribe() {} };
+    page.api = imports["@/lib/api"] = load("lib/api.ts");
+    // A second module instance shares storage, but dispatches local notifications only in its own window.
+    page.otherTab = () => load("lib/api.ts", undefined, Object.assign(new EventTarget(), { localStorage: window.localStorage }));
     clientApi = page.api.clientApi;
   }
   if (page?.getSession || page?.api) {
-    // Let the real portal adopt a different stored session and broadcast its background refresh.
+    // Keep a stable snapshot for the isolated Finances fixture that supplies its own sessions.
     const { getSession } = page;
+    let snapshot;
     if (getSession) Object.assign(imports["@/lib/api"], {
       sameOwner: load("lib/api.ts").sameOwner,
+      getSessionSnapshot() {
+        const session = getSession();
+        if (snapshot?.session !== session) snapshot = { session, loginId: session.client.id };
+        return snapshot;
+      },
       getSession, ensureSession: getSession, publicApi: { me: getSession, meta: () => page.meta }, subscribe() {},
     });
     imports["next/navigation"] = { usePathname: () => page.documents ? "/client/documents" : "/client/finances" };
@@ -86,16 +93,22 @@ function loadTab(file, name, clientApi, page) {
   }
   imports["@/lib/hooks"] = load("lib/hooks.ts");
   function loadDocuments() {
-    // Keep the sample button, useAction, receipt and toast path. Show the opened ID in place of the drawer.
-    imports["@/components/ui"].Disclosure = content;
-    imports["@/components/ui"].PageHeader = empty;
+    // Exercise real rows, drawer state and detail requests. Render only the drawer's heading in memory.
+    Object.assign(imports["@/components/ui"], {
+      Disclosure: content, PageHeader: empty, Input: empty, Select: content, Tabs: empty,
+      Table: content, THead: content, TBody: content, Tr: content, Td: content, Th: content,
+      Drawer: ({ open, title, subtitle }) => open && createElement("div", null, "Drawer ", title, subtitle),
+    });
+    Object.assign(imports["@/components/fx"], { Section: content, LiveDot: empty });
+    Object.assign(imports["lucide-react"], { File: empty, FileText: empty, ExternalLink: empty, FolderOpen: empty, Search: empty });
     imports["@/components/shell"] = { AskGrokButton: empty };
     imports["./DocumentFacts"] = { DocStatusChip: empty };
     imports["./helpers"] = load("components/client/documents/helpers.ts");
     const documents = {
       helpers: imports["./helpers"], useHash: load("components/client/documents/useHash.ts"),
       SampleInvoices: load("components/client/documents/SampleInvoices.tsx"),
-      DocumentDrawer: { DocumentDrawer: ({ docId }) => docId }, DocumentsTable: { DocumentsTable: empty },
+      DocumentDrawer: load("components/client/documents/DocumentDrawer.tsx"),
+      DocumentsTable: load("components/client/documents/DocumentsTable.tsx"),
       UploadArea: { UploadArea: empty }, PipelineLegend: { PipelineLegend: empty },
     };
     return load("app/client/documents/page.tsx", (id) =>
@@ -136,7 +149,10 @@ function loadTab(file, name, clientApi, page) {
     const shellImports = {
       "motion/react": { MotionConfig: content }, "./nav": { CLIENT_DESTINATIONS: [] },
       "./Logo": { Logo: empty }, "./GrokAssistant": { GrokAssistant: empty }, "./DemoModeSwitch": {},
-      "./parts": { useScrollReset: empty, DateChip: empty, NotificationsBell: empty, AskGrokToggle: empty, UserMenu: empty },
+      "./parts": {
+        useScrollReset: empty, DateChip: empty, AskGrokToggle: empty, UserMenu: empty,
+        NotificationsBell: ({ items }) => items?.map((item) => item.title).join(" "),
+      },
     };
     Shell = load("components/shell/ClientShell.tsx", (id) => shellImports[id] ?? imports[id] ?? require(id)).ClientShell;
   }
@@ -512,11 +528,29 @@ function report(session) {
 
 function mockPortal(t, initial, options) {
   const view = mount(t, options?.documents ? "" : "pnl");
+  const streams = [];
+  const original = globalThis.EventSource;
+  globalThis.EventSource = class {
+    constructor(url) {
+      this.token = new URL(url).searchParams.get("token");
+      streams.push(this);
+      if (options?.revision) queueMicrotask(() => this.emit(options.revision));
+    }
+    emit(lastEventId, topics = ["finance"]) {
+      if (!this.closed) this.onmessage({ lastEventId, data: JSON.stringify({ type: "data.changed", topics }) });
+    }
+    close() { this.closed = true; }
+  };
+  t.after(() => { globalThis.EventSource = original; });
   const storage = new Map();
   const writes = [];
   window.localStorage = {
     getItem: (key) => storage.get(key) ?? null,
-    setItem(key, value) { storage.set(key, value); writes.push(JSON.parse(value)); },
+    setItem(key, value) {
+      storage.set(key, value);
+      const { token, user, client } = JSON.parse(value);
+      writes.push({ token, user, client });
+    },
     removeItem(key) { storage.delete(key); },
   };
   const pending = [];
@@ -541,13 +575,19 @@ function mockPortal(t, initial, options) {
   const Page = loadTab("pnl", "PnlTab", null, page);
   const { api } = page;
   if (initial) api.setSession("client", initial);
+  let second;
+  const otherTab = () => second ??= page.otherTab();
+  const loginId = () => JSON.parse(window.localStorage.getItem("arbor.session.client"))?.loginId;
 
   async function start() {
-    await act(async () => view.root.render(createElement(Page)));
+    const tree = createElement(Page);
+    await act(async () => view.root.render(options?.onRender
+      ? createElement(Profiler, { id: "portal", onRender: options.onRender }, tree)
+      : tree));
     return take(initial ? "auth/me" : "demo-login");
   }
   async function switchTo(session) {
-    window.localStorage.setItem("arbor.session.client", JSON.stringify(session));
+    otherTab().setSession("client", session);
     await act(async () => window.dispatchEvent(new Event("storage")));
     await act(async () => view.flushTimers());
   }
@@ -562,7 +602,10 @@ function mockPortal(t, initial, options) {
     assert.match(view.host.textContent, /Birch Labs sales/);
     assert.doesNotMatch(view.host.textContent, /Larch|Cedar|168\.98/);
   }
-  return { ...view, api, writes, requests, start, switchTo, checkBirch, take, has: (path) => pending.some((r) => r.path.endsWith("/" + path)) };
+  return {
+    ...view, api, writes, requests, start, switchTo, checkBirch, take, streams, otherTab, loginId,
+    has: (path) => pending.some((r) => r.path.endsWith("/" + path)),
+  };
 }
 
 for (const previous of [larch, cedar]) {
@@ -625,15 +668,18 @@ test("a queued ClientShell refresh before the storage event cannot sign back in 
   await app.take("pnl").reply(report(larch));
   assert.match((await app.exportCsv()).filename, /^larch-/);
 
-  // Switching queues the shell refresh. Leave it queued until the new periods retry is in flight.
+  // The new shell loads immediately. Queue its next refresh while the periods retry is in flight.
   const selection = app.api.demoLogin("client", birch.user.id);
   await app.take("demo-login").reply(birch);
   await selection;
+  await app.take("todos").reply({ pending: [] });
+  await app.take("activity").reply([]);
   await app.take("periods").reply({}, 401);
   await app.take("demo-login").reply({ ...birch, token: "renewed" });
   const retry = app.take("periods");
   assert.equal(retry.token, "renewed");
   const todos = t.mock.method(app.api.clientApi, "todos");
+  app.streams.at(-1).emit("queued", ["approvals"]);
   window.localStorage.removeItem("arbor.session.client");
   await act(async () => app.flushTimers(250));
   assert.equal(todos.mock.callCount(), 1);
@@ -717,10 +763,220 @@ test("persistent P&L 401s stop after one renewal until a manual retry", async (t
   await app.checkBirch();
 });
 
+test("a reconnect replay cannot start another P&L recovery, but a new revision can", async (t) => {
+  const options = { shell: true, revision: "revision-1" };
+  const app = mockPortal(t, birch, options);
+  await (await app.start()).reply(birch);
+  await app.take("todos").reply({ pending: [] });
+  await app.take("activity").reply([]);
+  await app.take("periods").reply([apr]);
+  const tick = () => act(async () => app.flushTimers(250));
+  // Deliver the first revision, then repeat it on every new EventSource, like the hosted stream.
+  await tick();
+  await app.take("periods").reply([apr]);
+  await app.take("activity").reply([]);
+  for (let cycle = 1; cycle <= 3; cycle++) {
+    if (cycle === 2) await act(async () => app.click("Try again"));
+    if (cycle === 3) {
+      options.revision = "revision-2";
+      app.streams.at(-1).emit(options.revision);
+      await tick();
+      await app.take("periods").reply([apr]);
+      await app.take("activity").reply([]);
+    }
+    for (let i = 0; i < 24; i++) {
+      if (app.has("pnl")) {
+        await app.take("pnl").reply({}, 401);
+        const renewed = `renewed-${cycle}-${i}`;
+        await app.take("demo-login").reply({ ...birch, token: renewed });
+        assert.equal(app.streams.at(-1).token, renewed);
+        assert.ok(app.streams.at(-2).closed);
+        await app.take("pnl").reply({}, 401);
+      }
+      await tick();
+    }
+    assert.equal(app.requests.filter((r) => r.endsWith("/demo-login")).length, cycle);
+    assert.equal(app.requests.filter((r) => r.endsWith("/pnl")).length, 2 * cycle);
+    assert.ok(!app.has("periods") && !app.has("activity"));
+  }
+  await act(async () => app.click("Try again"));
+  await app.take("pnl").reply(report(birch));
+  await app.checkBirch();
+  for (let i = 0; i < 2; i++) {
+    app.streams.at(-1).emit("", ["activity"]);
+    await tick();
+    await app.take("activity").reply([]);
+    assert.ok(!app.has("pnl"));
+  }
+  const before = app.requests.length;
+  await app.switchTo(cedar);
+  // The same revision is new to the next login.
+  assert.equal(app.streams.at(-1).token, cedar.token);
+  assert.equal(app.requests.slice(before).filter((r) => r.endsWith("/activity")).length, 2);
+});
+
+const invoice = (id, session) => ({
+  id, filename: `${id}.pdf`, client_id: session.client.id, kind: "invoice", status: "received",
+});
+
+for (const renewal of [true, false]) {
+  test(`switching owners clears the rows, drawer and activity before ${renewal ? "renewal" : "setup changes"}`, async (t) => {
+    const commits = [];
+    const app = mockPortal(t, larch, {
+      shell: true, documents: true, onRender: () => commits.push(app.host.textContent),
+    });
+    await (await app.start()).reply(larch);
+    await app.take("todos").reply({ pending: [] });
+    await app.take("activity").reply([{ title: "Old activity $311.09" }]);
+    await app.take("workflows").reply([]);
+    await app.take("samples").reply([{ id: "S1", title: "Old sample", amount: 45 }]);
+    await app.take("documents").reply([invoice("old-row", larch)]);
+    await act(async () => app.click("old-row.pdf"));
+    const detail = app.take("documents/old-row");
+    assert.match(app.host.textContent, /Drawer old-row.pdf/);
+    assert.match(app.host.textContent, /Old activity/);
+    commits.length = 0;
+    await app.switchTo(birch);
+    await detail.reply({}, 403);
+    const docs = app.take("documents");
+    const activity = app.take("activity");
+    assert.equal(docs.token, birch.token);
+    assert.equal(activity.token, birch.token);
+    const todos = app.take("todos");
+    await app.take("workflows").reply([]);
+    await app.take("samples").reply([{ id: "S1", title: "Sample", amount: 45 }]);
+    if (renewal) {
+      await todos.reply({}, 401);
+      await app.take("demo-login").reply({ ...birch, token: "renewed" });
+      await app.take("todos").reply({ pending: [] });
+    } else {
+      await todos.reply({ pending: [] });
+      await app.switchTo({ ...birch, client: { ...birch.client, setup: [{ key: "intro", done: true }] } });
+    }
+    const before = app.requests.length;
+    await docs.reply([invoice("interrupted", birch)]);
+    await activity.reply([{ title: "Interrupted activity" }]);
+    await act(async () => app.flushTimers(6000));
+    for (const text of commits) {
+      assert.doesNotMatch(text, /old-row|Drawer|Old activity|Old sample|311\.09|interrupted/i);
+    }
+    assert.deepEqual(app.requests.slice(before), ["GET /api/client/documents", "GET /api/client/activity"]);
+    const rows = app.take("documents");
+    const recent = app.take("activity");
+    assert.equal(rows.token, renewal ? "renewed" : birch.token);
+    assert.equal(recent.token, rows.token);
+    await rows.reply([invoice("new-row", birch)]);
+    await recent.reply([{ title: "New activity" }]);
+    assert.match(app.host.textContent, /new-row.pdf/);
+    assert.match(app.host.textContent, /New activity/);
+    await act(async () => app.click("new-row.pdf"));
+    assert.match(app.host.textContent, /Drawer new-row.pdf/);
+    assert.equal(app.take("documents/new-row").token, rows.token);
+    assert.ok(!app.has("documents/old-row"));
+  });
+}
+
+test("an interrupted read can retry only once, even across two setup changes", async (t) => {
+  const app = mockPortal(t, birch);
+  const rejected = assert.rejects(app.api.clientApi.activity(), { status: 409 });
+  for (const done of [true, false]) {
+    const req = app.take("activity");
+    await app.switchTo({ ...birch, client: { ...birch.client, setup: [{ key: "intro", done }] } });
+    await req.reply([]);
+  }
+  await rejected;
+  assert.equal(app.requests.length, 2);
+});
+
+test("a late 401 uses another tab's renewal once and keeps the original write receipt", async (t) => {
+  const app = mockPortal(t, birch);
+  const id = app.loginId();
+  const receipt = app.api.clientApi.uploadSample("S1");
+  const activity = app.api.clientApi.activity();
+  const other = app.otherTab();
+  const home = other.clientApi.home();
+  await app.take("home").reply({}, 401);
+  await app.take("demo-login").reply({ ...birch, token: "renewed" });
+  assert.equal(app.loginId(), id);
+  await app.take("home").reply({});
+  await home;
+  await app.take("activity").reply({}, 401);
+  const retry = app.take("activity");
+  assert.equal(retry.token, "renewed");
+  await retry.reply([]);
+  assert.deepEqual(await activity, []);
+  await app.take("documents/sample").reply({ document: invoice("accepted", birch) });
+  assert.equal((await receipt).document.id, "accepted");
+  assert.equal(app.requests.filter((r) => r.endsWith("/demo-login")).length, 1);
+  assert.equal(app.requests.filter((r) => r.endsWith("/documents/sample")).length, 1);
+});
+
+test("startup gives a legacy session a shared login ID that survives a setup edit and renewal", async (t) => {
+  const app = mockPortal(t, birch);
+  window.localStorage.setItem("arbor.session.client", JSON.stringify(birch));
+  const me = await app.start();
+  const loginId = app.loginId();
+  assert.ok(loginId);
+  assert.equal(app.otherTab().getSessionSnapshot("client").loginId, loginId);
+  await me.reply(birch);
+  const periods = app.take("periods");
+  const updated = { ...birch, client: { ...birch.client, setup: [{ key: "intro", done: true }] } };
+  await app.switchTo(updated);
+  await periods.reply({}, 401);
+  await app.take("demo-login").reply({ ...updated, token: "renewed" });
+  assert.equal(app.loginId(), loginId);
+  const retry = app.take("periods");
+  assert.equal(retry.token, "renewed");
+  await retry.reply([apr]);
+  await app.take("pnl").reply(report(birch));
+  await app.checkBirch();
+});
+
+test("a client write that returns 401 is never replayed", async (t) => {
+  const app = mockPortal(t, birch);
+  const rejected = assert.rejects(app.api.clientApi.uploadSample("S1"), { status: 401 });
+  await app.take("documents/sample").reply({}, 401);
+  if (app.has("demo-login")) await app.take("demo-login").reply({ ...birch, token: "renewed" });
+  assert.deepEqual(app.requests, ["POST /api/client/documents/sample"]);
+  await rejected;
+});
+
+for (const change of ["sign-out", "switch away", "explicit sign-in"]) {
+  test(`another tab's ${change} invalidates a receipt even when only the final login is observed`, async (t) => {
+    const app = mockPortal(t, birch, { shell: true, documents: true });
+    await (await app.start()).reply(birch);
+    await app.take("documents").reply([]);
+    await app.take("samples").reply([{ id: "S1", title: "Paper invoice", amount: 45 }]);
+    await act(async () => app.click("Send this invoice"));
+    const post = app.take("documents/sample");
+    const other = app.otherTab();
+    const previousLogin = app.loginId();
+    assert.ok(previousLogin);
+    async function signIn(session) {
+      const login = other.demoLogin("client", session.user.id);
+      await app.take("demo-login").reply(session);
+      await login;
+    }
+    if (change === "sign-out") other.clearSession("client");
+    if (change === "switch away") await signIn(cedar);
+    // Even an identical token and profile can belong to a fresh explicit sign-in.
+    await signIn(change === "explicit sign-in" ? birch : { ...birch, token: "new-sign-in" });
+    if (change !== "sign-out") await act(async () => window.dispatchEvent(new Event("storage")));
+    await post.reply({ document: invoice("stale-receipt", birch) });
+    await act(async () => window.dispatchEvent(new Event("storage")));
+    assert.doesNotMatch(app.host.textContent, /Sent to Document Intelligence Bot|stale-receipt/);
+    assert.ok(!app.has("documents/stale-receipt"));
+    assert.notEqual(app.loginId(), previousLogin);
+    assert.equal(app.requests.filter((r) => r.endsWith("/documents/sample")).length, 1);
+  });
+}
+
 for (const renewal of [true, false]) {
   const change = renewal ? "activity renews the session" : "only client.setup changes";
   test(`Documents keeps the sample invoice receipt when ${change}`, async (t) => {
     const app = mockPortal(t, birch, { shell: true, documents: true });
+    const initialLogin = app.loginId();
+    assert.ok(initialLogin);
     await (await app.start()).reply(birch);
     await app.take("todos").reply({ pending: [] });
     await app.take("documents").reply([]);
@@ -740,11 +996,13 @@ for (const renewal of [true, false]) {
       await app.take("activity").reply([]);
       await app.switchTo({ ...birch, client: { ...birch.client, setup: [{ key: "intro", done: true }] } });
     }
-    const doc = { id: "receipt-17", sample_id: "S1", client_id: birch.client.id, kind: "invoice", status: "received" };
+    assert.equal(app.loginId(), initialLogin);
+    const doc = { ...invoice("receipt-17", birch), sample_id: "S1" };
     await post.reply({ document: doc, workflow: { id: "flow-17" } });
     assert.doesNotMatch(app.host.textContent, /Could not send the sample|Please try again/);
     assert.match(app.host.textContent, /Sent to Document Intelligence Bot/);
     assert.match(app.host.textContent, /receipt-17/);
+    assert.equal(app.take("documents/receipt-17").token, renewal ? "renewed" : birch.token);
     await app.take("documents").reply([doc]);
     await act(async () => app.flushTimers(1000));
     assert.match(app.host.textContent, /Send again/);
@@ -902,12 +1160,14 @@ test("a delayed initial login cannot undo a selection in another tab", async (t)
 
 test("startup 401 validates the renewed token once and keeps it with the refreshed identity", async (t) => {
   const app = mockPortal(t, birch);
+  const initialLogin = app.loginId();
   await (await app.start()).reply({}, 401);
   await app.take("demo-login").reply({ ...birch, token: "renewed" });
   const retry = app.take("auth/me");
   assert.equal(retry.token, "renewed");
   const updated = owner("b", "Birch Studio", "renewed");
   await retry.reply({ ...updated, token: "newly-issued-by-me" });
+  assert.equal(app.loginId(), initialLogin);
   assert.deepEqual(app.api.getSession("client"), updated);
   assert.ok(!app.has("auth/me"));
   assert.equal(app.take("periods").token, "renewed");

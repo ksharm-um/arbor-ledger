@@ -141,6 +141,13 @@ function TabBar({ items, pathname }: { items: NavItem[]; pathname: string }) {
 }
 
 export function ClientShell({ children }: { children: ReactNode }) {
+  const { loginId, user, client } = usePortal();
+  // Drop the outgoing activity, rows and open drawers before the next owner's first paint.
+  const key = JSON.stringify([loginId, user.id, user.client_id, client?.id]);
+  return <ClientWorkspace key={key}>{children}</ClientWorkspace>;
+}
+
+function ClientWorkspace({ children }: { children: ReactNode }) {
   const { client, user, meta } = usePortal();
   const assistant = useAssistant();
   const pathname = usePathname() ?? "";

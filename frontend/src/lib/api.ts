@@ -127,21 +127,22 @@ const logins: Partial<Record<Portal, {
   promise: Promise<Session>;
 }>> = {};
 
-// useSyncExternalStore needs the same snapshot object until the stored value changes.
-type SessionSnapshot = { raw: string; session: Session; owner: symbol };
+// The login ID lives beside the API session in storage. Other tabs may see only
+// the final value after sign-out and sign-in, even with an identical token.
+type SessionSnapshot = { raw: string; session: Session; loginId: string };
 const snapshots: Partial<Record<Portal, SessionSnapshot>> = {};
 
-function cacheSession(portal: Portal, raw: string, session: Session): SessionSnapshot {
-  const previous = snapshots[portal];
-  // Keep the owner across renewals and profile updates. Logout or a switch ends that continuity,
-  // even if the original user returns before a write finishes.
-  const owner = previous && sameOwner(previous.session, session) ? previous.owner : Symbol();
-  const snapshot = { raw, session, owner };
-  snapshots[portal] = snapshot;
-  return snapshot;
+function sameLogin(a: SessionSnapshot, b: SessionSnapshot): boolean {
+  return a.loginId === b.loginId && sameOwner(a.session, b.session);
 }
 
-function getSnapshot(portal: Portal): SessionSnapshot | null {
+function newLoginId(): string {
+  // Also available on local HTTP development origins.
+  return crypto.getRandomValues(new Uint32Array(4)).join("-");
+}
+
+// useSyncExternalStore needs the same snapshot object until the stored value changes.
+export function getSessionSnapshot(portal: Portal): SessionSnapshot | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(SESSION_KEY[portal]);
@@ -151,7 +152,13 @@ function getSnapshot(portal: Portal): SessionSnapshot | null {
     }
     const cached = snapshots[portal];
     if (cached?.raw === raw) return cached;
-    return cacheSession(portal, raw, JSON.parse(raw) as Session);
+    const { loginId, ...session } = JSON.parse(raw) as Session & { loginId?: string };
+    // Older sessions have no ID. Only carry a legacy client profile across an unchanged token.
+    const continuous = cached && sameOwner(cached.session, session) &&
+      (portal === "employee" || cached.session.token === session.token);
+    const snapshot = { raw, session, loginId: loginId || (continuous ? cached.loginId : newLoginId()) };
+    snapshots[portal] = snapshot;
+    return snapshot;
   } catch {
     delete snapshots[portal];
     return null;
@@ -159,16 +166,23 @@ function getSnapshot(portal: Portal): SessionSnapshot | null {
 }
 
 export function getSession(portal: Portal): Session | null {
-  return getSnapshot(portal)?.session ?? null;
+  return getSessionSnapshot(portal)?.session ?? null;
 }
 
-export function setSession(portal: Portal, session: Session): void {
+function saveSession(portal: Portal, session: Session, previous: SessionSnapshot | null): void {
   if (typeof window === "undefined") return;
-  const raw = JSON.stringify(session);
+  const loginId = previous && sameOwner(previous.session, session) ? previous.loginId : newLoginId();
+  const raw = JSON.stringify(portal === "client" ? { ...session, loginId } : session);
   window.localStorage.setItem(SESSION_KEY[portal], raw);
-  cacheSession(portal, raw, session);
+  snapshots[portal] = { raw, session, loginId };
   delete logins[portal];
   notifySessionChange();
+}
+
+/** A profile refresh keeps the login that supplied the validated token. */
+export function setSession(portal: Portal, session: Session): void {
+  const stored = getSessionSnapshot(portal);
+  saveSession(portal, session, portal === "employee" || stored?.session.token === session.token ? stored : null);
 }
 
 export function clearSession(portal: Portal): void {
@@ -181,7 +195,8 @@ export function clearSession(portal: Portal): void {
 
 // Concurrent requests can share recovery for one session. An explicit selection always supersedes it.
 async function login(portal: Portal, userId?: string, expected?: Session | null): Promise<Session> {
-  const previous = getSession(portal);
+  const snapshot = getSessionSnapshot(portal);
+  const previous = snapshot?.session ?? null;
   const automatic = expected !== undefined;
   if (automatic && previous !== expected) throw sessionChanged();
   const pending = logins[portal];
@@ -196,7 +211,7 @@ async function login(portal: Portal, userId?: string, expected?: Session | null)
       if (automatic && portal === "client" && previous && !sameOwner(previous, session)) {
         throw new ApiError(401, "Please sign in again to continue with this client.");
       }
-      setSession(portal, session);
+      saveSession(portal, session, automatic || portal === "employee" ? snapshot : null);
       return session;
     })
     .finally(() => {
@@ -213,7 +228,11 @@ export function demoLogin(portal: Portal, userId?: string): Promise<Session> {
 
 /** Portal startup only. A queued refresh must never sign in after logout. */
 export async function ensureSession(portal: Portal): Promise<Session> {
-  return getSession(portal) ?? login(portal, undefined, null);
+  const stored = getSessionSnapshot(portal);
+  if (!stored) return login(portal, undefined, null);
+  // Give pre-upgrade tabs a shared identity before the first authenticated request.
+  if (portal === "client" && !JSON.parse(stored.raw).loginId) saveSession(portal, stored.session, stored);
+  return stored.session;
 }
 
 function token(portal: Portal): string {
@@ -252,7 +271,7 @@ async function raw<T>(session: Session | null, method: Method, path: string, bod
   return (await res.json()) as T;
 }
 
-/** Reads and 401 recovery require the exact session. A successful write belongs to its owner. */
+/** A client GET can retry once, after either a 401 or a same-login session update. Client writes run once. */
 async function authenticated<T>(
   portal: Portal,
   method: Method,
@@ -260,21 +279,30 @@ async function authenticated<T>(
   expected?: Session,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    const sent = getSnapshot(portal);
+    const sent = getSessionSnapshot(portal);
     if (!sent || (expected && expected !== sent.session)) throw sessionChanged();
     const { session } = sent;
+    const retryRead = !attempt && portal === "client" && method === "GET";
     let result: T;
     try {
       result = await send(session);
     } catch (err) {
-      if (sent !== getSnapshot(portal)) throw sessionChanged();
-      if (attempt || !(err instanceof ApiError) || err.status !== 401) throw err;
-      expected = await login(portal, portal === "client" ? session.user.id : undefined, session);
+      const current = getSessionSnapshot(portal);
+      const unauthorized = err instanceof ApiError && err.status === 401;
+      if (!current || !sameLogin(sent, current)) throw sessionChanged();
+      if (sent !== current && !retryRead) throw sessionChanged();
+      if (!unauthorized || attempt || (portal === "client" && !retryRead)) throw err;
+      // Another read may already have renewed the token while this 401 was in flight.
+      expected = current.session.token !== session.token
+        ? current.session
+        : await login(portal, portal === "client" ? session.user.id : undefined, current.session);
       continue;
     }
-    const current = getSnapshot(portal);
-    if (method === "GET" ? sent !== current : sent.owner !== current?.owner) throw sessionChanged();
-    return result;
+    const current = getSessionSnapshot(portal);
+    if (!current || !sameLogin(sent, current)) throw sessionChanged();
+    if (sent === current || method !== "GET") return result;
+    if (!retryRead) throw sessionChanged();
+    expected = current.session;
   }
 }
 
@@ -311,12 +339,12 @@ export function workbookUrl(): string {
 
 // ───────────────────────────── live updates (SSE) ─────────────────────────────
 /** Subscribe to server-sent events for this portal. Returns an unsubscribe function. */
-export function subscribe(portal: Portal, onEvent: (event: LiveEvent) => void): () => void {
+export function subscribe(portal: Portal, onEvent: (event: LiveEvent, revision: string) => void): () => void {
   if (typeof window === "undefined" || !getSession(portal)) return () => {};
   const source = new EventSource(`${API_BASE}/api/events/stream?token=${encodeURIComponent(token(portal))}`);
   source.onmessage = (msg) => {
     try {
-      onEvent(JSON.parse(msg.data) as LiveEvent);
+      onEvent(JSON.parse(msg.data) as LiveEvent, msg.lastEventId);
     } catch {
       /* ignore keep-alives */
     }

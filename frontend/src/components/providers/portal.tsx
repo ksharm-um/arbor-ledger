@@ -20,7 +20,10 @@ import {
   type ReactNode,
 } from "react";
 import { CircleAlert, CircleCheck, Info, RefreshCw, TriangleAlert, X } from "lucide-react";
-import { API_BASE, ApiError, demoLogin, ensureSession, getSession, publicApi, sameOwner, SESSION_CHANGE, setSession, subscribe } from "@/lib/api";
+import {
+  API_BASE, ApiError, demoLogin, ensureSession, getSession, getSessionSnapshot,
+  publicApi, sameOwner, SESSION_CHANGE, setSession, subscribe,
+} from "@/lib/api";
 import { demoNow, setDemoToday } from "@/lib/format";
 import { ThemeScope, useSystemAppearance, useTheme, type ThemeName } from "@/lib/theme";
 import type { Client, LiveEvent, Meta, Portal, Session, User, WaitingOn } from "@/lib/types";
@@ -333,6 +336,7 @@ export function useAssistant(): AssistantContextValue {
 interface PortalContextValue {
   portal: Portal;
   session: Session;
+  loginId: string;
   user: User;
   client: Client | null;
   meta: Meta;
@@ -520,12 +524,12 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
   // Read one snapshot for the entire tree, including changes made in this window
   // by automatic recovery. Never keep a second copy of the session in boot state.
   const subscribeSession = useCallback((onChange: () => void) => {
-    let previous = getSession(portal);
+    let previous = getSessionSnapshot(portal);
     return watchSession(() => {
-      const next = getSession(portal);
+      const next = getSessionSnapshot(portal);
       if (next === previous) return;
-      // A renewal already retries the failed request. Refetching every topic would start recovery again.
-      const ownerChanged = next && (!previous || !sameOwner(previous, next));
+      // The client shell remounts on a new login. Do not queue refreshes on the departing shell.
+      const ownerChanged = portal === "employee" && next && (!previous || !sameOwner(previous.session, next.session));
       previous = next;
       if (ownerChanged) {
         bus.emit({
@@ -540,8 +544,9 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
       onChange();
     });
   }, [bus, portal]);
-  const stored = useSyncExternalStore(subscribeSession, () => getSession(portal), () => null);
-  const session = boot.status === "ready" ? stored : null;
+  const stored = useSyncExternalStore(subscribeSession, () => getSessionSnapshot(portal), () => null);
+  const session = boot.status === "ready" ? stored?.session : null;
+  const loginId = stored?.loginId;
   const currentToken = session?.token;
 
   const refreshSession = useCallback(async () => {
@@ -636,12 +641,20 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
     onLiveEventRef.current = onLiveEvent;
   });
 
+  const lastRevision = useRef<{ loginId: string; id: string } | null>(null);
   useEffect(() => {
     if (!currentToken) return;
-    // api.ts reads the token from the stored session; EventSource reconnects by itself after a drop.
-    const unsubscribe = subscribe(portal, (event) => onLiveEventRef.current(event));
-    return unsubscribe;
-  }, [portal, currentToken]);
+    // A new EventSource after renewal has no Last-Event-ID. Skip its replay,
+    // but always forward unnumbered events and the first revision of a new login.
+    return subscribe(portal, (event, id) => {
+      if (portal === "client" && loginId && id) {
+        const last = lastRevision.current;
+        if (last?.loginId === loginId && last.id === id) return;
+        lastRevision.current = { loginId, id };
+      }
+      onLiveEventRef.current(event);
+    });
+  }, [portal, currentToken, loginId]);
 
   useEffect(() => {
     const toastState = liveToast.current;
@@ -668,10 +681,11 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
   const meta = boot.status === "ready" ? boot.meta : null;
   const portalValue = useMemo<PortalContextValue | null>(
     () =>
-      session && meta
+      session && meta && loginId
         ? {
             portal,
             session,
+            loginId,
             user: session.user,
             client: session.client ?? null,
             meta,
@@ -681,7 +695,7 @@ function PortalRuntime({ portal, children }: { portal: Portal; children: ReactNo
             switchUser,
           }
         : null,
-    [portal, session, meta, refreshMeta, changeDemoMode, refreshSession, switchUser],
+    [portal, session, loginId, meta, refreshMeta, changeDemoMode, refreshSession, switchUser],
   );
 
   // Every route gets its own browser tab title ("AI Workforce · Arbor Ledger"), from the first paint of the boot screen.
