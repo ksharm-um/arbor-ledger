@@ -109,8 +109,18 @@ function loadTab(file, name, clientApi, page) {
     const { client } = usePortal();
     return createPortal(client?.name, page.header);
   }
+  let Shell = content;
+  if (page.shell) {
+    // Keep ClientShell's To-do and activity hooks mounted. Stub only the surrounding controls.
+    const shellImports = {
+      "motion/react": { MotionConfig: content }, "./nav": { CLIENT_DESTINATIONS: [] },
+      "./Logo": { Logo: empty }, "./GrokAssistant": { GrokAssistant: empty }, "./DemoModeSwitch": {},
+      "./parts": { useScrollReset: empty, DateChip: empty, NotificationsBell: empty, AskGrokToggle: empty, UserMenu: empty },
+    };
+    Shell = load("components/shell/ClientShell.tsx", (id) => shellImports[id] ?? imports[id] ?? require(id)).ClientShell;
+  }
   return function PortalPage() {
-    return createElement(PortalProvider, { portal: "client" }, createElement(Identity), createElement(Page));
+    return createElement(PortalProvider, { portal: "client" }, createElement(Identity), createElement(Shell, null, createElement(Page)));
   };
 }
 
@@ -134,7 +144,7 @@ function sample(method, { period, label, asOf }, amount, name = `Sample ${period
 function mount(t, file) {
   let download;
   const polls = new Set();
-  const timers = new Set();
+  const timers = new Map();
   const link = { click() { download = { filename: this.download, blob: resolveObjectURL(this.href) }; }, remove() {} };
   globalThis.document = Object.assign(new EventTarget(), {
     createElement(tag) { return tag === "a" ? link : new Element(tag, this); },
@@ -144,7 +154,7 @@ function mount(t, file) {
   globalThis.window = Object.assign(new EventTarget(), {
     HTMLIFrameElement: class {}, location: { hash: `#${file}` },
     setInterval(fn) { polls.add(fn); return fn; }, clearInterval(fn) { polls.delete(fn); },
-    setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
   });
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.createElement("div");
@@ -175,7 +185,13 @@ function mount(t, file) {
   return {
     root, host, header, click, exportCsv,
     poll() { for (const fn of polls) fn(); },
-    flushTimers() { for (const fn of timers) fn(); timers.clear(); },
+    flushTimers(ms = Infinity) {
+      for (const [fn, delay] of [...timers]) {
+        if (!timers.has(fn)) continue;
+        if (delay > ms) timers.set(fn, delay - ms);
+        else { timers.delete(fn); fn(); }
+      }
+    },
   };
 }
 
@@ -473,7 +489,7 @@ function report(session) {
   return { ...sample("pnl", apr, amount, `${session.client.name} sales`), client_id: session.client.id };
 }
 
-function mockPortal(t, initial) {
+function mockPortal(t, initial, options) {
   const view = mount(t, "pnl");
   const storage = new Map();
   const writes = [];
@@ -498,7 +514,7 @@ function mockPortal(t, initial) {
     assert.notEqual(index, -1, `Expected ${path}, pending: ${pending.map((req) => req.path)}`);
     return pending.splice(index, 1)[0];
   }
-  const page = { header: view.header };
+  const page = { header: view.header, ...options };
   const Page = loadTab("pnl", "PnlTab", null, page);
   const { api } = page;
   if (initial) api.setSession("client", initial);
@@ -572,6 +588,41 @@ test("sign-out while periods load cannot fetch or export the default client's re
   await app.take("periods").reply([apr]);
   await app.take("pnl").reply(report(birch));
   await app.checkBirch();
+});
+
+test("a queued ClientShell refresh before the storage event cannot sign back in during periods recovery", async (t) => {
+  const app = mockPortal(t, null, { shell: true });
+  const startup = await app.start();
+  assert.deepEqual(startup.body, { role: "client", user_id: null });
+  await startup.reply(larch);
+  await app.take("auth/me").reply(larch);
+  await app.take("todos").reply({ pending: [] });
+  await app.take("activity").reply([]);
+  await app.take("periods").reply([apr]);
+  await app.take("pnl").reply(report(larch));
+  assert.match((await app.exportCsv()).filename, /^larch-/);
+
+  // Switching queues the shell refresh. Leave it queued until the new periods retry is in flight.
+  const selection = app.api.demoLogin("client", birch.user.id);
+  await app.take("demo-login").reply(birch);
+  await selection;
+  await app.take("periods").reply({}, 401);
+  await app.take("demo-login").reply({ ...birch, token: "renewed" });
+  const retry = app.take("periods");
+  assert.equal(retry.token, "renewed");
+  const todos = t.mock.method(app.api.clientApi, "todos");
+  window.localStorage.removeItem("arbor.session.client");
+  await act(async () => app.flushTimers(250));
+  assert.equal(todos.mock.callCount(), 1);
+  assert.equal(app.has("demo-login"), false);
+  assert.ok(!app.has("todos") && !app.has("activity"));
+  await act(async () => window.dispatchEvent(new Event("storage")));
+  await retry.reply([apr]);
+  await act(async () => app.flushTimers());
+  assert.equal(app.api.getSession("client"), null);
+  assert.match(app.host.textContent, /You signed out/);
+  assert.ok(!app.has("demo-login") && !app.has("pnl"));
+  assert.equal(await app.exportCsv(), undefined);
 });
 
 test("startup revalidates the new token instead of saving an old /auth/me identity with it", async (t) => {

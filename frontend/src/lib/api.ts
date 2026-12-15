@@ -197,7 +197,7 @@ export function demoLogin(portal: Portal, userId?: string): Promise<Session> {
   return login(portal, userId);
 }
 
-/** Returns the stored session, signing in as the default demo persona if there is none. */
+/** Portal startup only. A queued refresh must never sign in after logout. */
 export async function ensureSession(portal: Portal): Promise<Session> {
   return getSession(portal) ?? login(portal, undefined, null);
 }
@@ -244,7 +244,8 @@ async function authenticated<T>(
   send: (session: Session) => Promise<T>,
   owner = getSession(portal),
 ): Promise<T> {
-  let session = owner ?? await ensureSession(portal);
+  if (!owner) throw sessionChanged();
+  let session = owner;
   for (let attempt = 0; ; attempt++) {
     if (session !== getSession(portal)) throw sessionChanged();
     let result: T;
