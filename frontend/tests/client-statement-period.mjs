@@ -45,7 +45,10 @@ function loadTab(file, name, clientApi, page) {
     "./ledger-drawer": {
       LedgerDrawer: ({ target, period, periodLabel }) => target && `Ledger ${target.code} ${target.name} ${period} ${periodLabel}`,
     },
-    "lucide-react": { Download: empty, ArrowRight: empty, Check: empty, AlertTriangle: empty, RefreshCw: empty },
+    "lucide-react": {
+      Download: empty, ArrowRight: empty, Check: empty, AlertTriangle: empty, RefreshCw: empty,
+      CircleCheck: empty, CircleAlert: empty, X: empty, Send: empty, Eye: empty, ListChecks: empty,
+    },
     "next/link": content, "./spinner": { Spinner: empty }, "./tone": {}, "./bots": {}, "@/lib/bots": {},
   };
   function load(fileName, resolve = (id) => imports[id] ?? require(id)) {
@@ -74,7 +77,7 @@ function loadTab(file, name, clientApi, page) {
       sameOwner: load("lib/api.ts").sameOwner,
       getSession, ensureSession: getSession, publicApi: { me: getSession, meta: () => page.meta }, subscribe() {},
     });
-    imports["next/navigation"] = { usePathname: () => "/client/finances" };
+    imports["next/navigation"] = { usePathname: () => page.documents ? "/client/documents" : "/client/finances" };
     imports["@/lib/theme"] = { ThemeScope: content, useSystemAppearance: empty, useTheme: empty };
     imports["@/components/shell/Logo"] = { Logo: empty };
     imports["@/components/shell/title"] = { PageTitleProvider: content, routeTitle: empty };
@@ -82,6 +85,23 @@ function loadTab(file, name, clientApi, page) {
     imports["@/components/providers/portal"] = load("components/providers/portal.tsx");
   }
   imports["@/lib/hooks"] = load("lib/hooks.ts");
+  function loadDocuments() {
+    // Keep the sample button, useAction, receipt and toast path. Show the opened ID in place of the drawer.
+    imports["@/components/ui"].Disclosure = content;
+    imports["@/components/ui"].PageHeader = empty;
+    imports["@/components/shell"] = { AskGrokButton: empty };
+    imports["./DocumentFacts"] = { DocStatusChip: empty };
+    imports["./helpers"] = load("components/client/documents/helpers.ts");
+    const documents = {
+      helpers: imports["./helpers"], useHash: load("components/client/documents/useHash.ts"),
+      SampleInvoices: load("components/client/documents/SampleInvoices.tsx"),
+      DocumentDrawer: { DocumentDrawer: ({ docId }) => docId }, DocumentsTable: { DocumentsTable: empty },
+      UploadArea: { UploadArea: empty }, PipelineLegend: { PipelineLegend: empty },
+    };
+    return load("app/client/documents/page.tsx", (id) =>
+      documents[id.replace("@/components/client/documents/", "")] ?? imports[id] ?? require(id)
+    ).default;
+  }
   imports["./parts"] = load("components/client/finances/parts.tsx");
   imports["./export"] = load("components/client/finances/export.ts");
   const tab = load(`components/client/finances/${file}-tab.tsx`);
@@ -101,7 +121,7 @@ function loadTab(file, name, clientApi, page) {
     "lucide-react": { CalendarDays: empty },
   };
   if (!clientApi.periods) pageImports["@/lib/hooks"] = { useApi: () => ({ data: page.periods }) };
-  const Page = load("app/client/finances/page.tsx", (id) =>
+  const Page = page.documents ? loadDocuments() : load("app/client/finances/page.tsx", (id) =>
     pageImports[id] ?? imports[id] ?? (id.startsWith("@/components/client/finances/") ? {} : require(id))
   ).default;
   if (!page.getSession && !page.api) return Page;
@@ -491,7 +511,7 @@ function report(session) {
 }
 
 function mockPortal(t, initial, options) {
-  const view = mount(t, "pnl");
+  const view = mount(t, options?.documents ? "" : "pnl");
   const storage = new Map();
   const writes = [];
   window.localStorage = {
@@ -696,6 +716,61 @@ test("persistent P&L 401s stop after one renewal until a manual retry", async (t
   await manual.reply(report(birch));
   await app.checkBirch();
 });
+
+for (const renewal of [true, false]) {
+  const change = renewal ? "activity renews the session" : "only client.setup changes";
+  test(`Documents keeps the sample invoice receipt when ${change}`, async (t) => {
+    const app = mockPortal(t, birch, { shell: true, documents: true });
+    await (await app.start()).reply(birch);
+    await app.take("todos").reply({ pending: [] });
+    await app.take("documents").reply([]);
+    await app.take("workflows").reply([]);
+    await app.take("samples").reply([{ id: "S1", title: "Paper invoice", amount: 45 }]);
+    await act(async () => app.click("Send this invoice"));
+    const post = app.take("documents/sample");
+    assert.deepEqual(post.body, { sample_id: "S1" });
+    assert.equal(post.token, birch.token);
+    if (renewal) {
+      await app.take("activity").reply({}, 401);
+      await app.take("demo-login").reply({ ...birch, token: "renewed" });
+      const retry = app.take("activity");
+      assert.equal(retry.token, "renewed");
+      await retry.reply([]);
+    } else {
+      await app.take("activity").reply([]);
+      await app.switchTo({ ...birch, client: { ...birch.client, setup: [{ key: "intro", done: true }] } });
+    }
+    const doc = { id: "receipt-17", sample_id: "S1", client_id: birch.client.id, kind: "invoice", status: "received" };
+    await post.reply({ document: doc, workflow: { id: "flow-17" } });
+    assert.doesNotMatch(app.host.textContent, /Could not send the sample|Please try again/);
+    assert.match(app.host.textContent, /Sent to Document Intelligence Bot/);
+    assert.match(app.host.textContent, /receipt-17/);
+    await app.take("documents").reply([doc]);
+    await act(async () => app.flushTimers(1000));
+    assert.match(app.host.textContent, /Send again/);
+    assert.equal(app.requests.filter((r) => r === "POST /api/client/documents/sample").length, 1);
+  });
+}
+
+for (const [change, replacement, returnToBirch] of [
+  ["logout", null],
+  ["a client switch", cedar],
+  ["a different user at Birch", { ...birch, user: { ...birch.user, id: "other-owner" } }],
+  ["logout and a new sign-in", null, true],
+  ["a switch away and back", cedar, true],
+]) {
+  test(`a late sample receipt is rejected after ${change}`, async (t) => {
+    const app = mockPortal(t, birch);
+    await (await app.start()).reply(birch);
+    const rejected = assert.rejects(app.api.clientApi.uploadSample("S1"), { status: 409 });
+    if (replacement) await app.switchTo(replacement);
+    else await act(async () => app.api.clearSession("client"));
+    if (returnToBirch) await app.switchTo({ ...birch, token: "new-sign-in" });
+    await app.take("documents/sample").reply({ document: { id: "late" } });
+    await rejected;
+    assert.ok(!app.has("documents/sample"));
+  });
+}
 
 test("a login that falls back to another demo client cannot retry a Birch request", async (t) => {
   const app = mockPortal(t, birch);

@@ -128,9 +128,20 @@ const logins: Partial<Record<Portal, {
 }>> = {};
 
 // useSyncExternalStore needs the same snapshot object until the stored value changes.
-const snapshots: Partial<Record<Portal, { raw: string; session: Session }>> = {};
+type SessionSnapshot = { raw: string; session: Session; owner: symbol };
+const snapshots: Partial<Record<Portal, SessionSnapshot>> = {};
 
-export function getSession(portal: Portal): Session | null {
+function cacheSession(portal: Portal, raw: string, session: Session): SessionSnapshot {
+  const previous = snapshots[portal];
+  // Keep the owner across renewals and profile updates. Logout or a switch ends that continuity,
+  // even if the original user returns before a write finishes.
+  const owner = previous && sameOwner(previous.session, session) ? previous.owner : Symbol();
+  const snapshot = { raw, session, owner };
+  snapshots[portal] = snapshot;
+  return snapshot;
+}
+
+function getSnapshot(portal: Portal): SessionSnapshot | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(SESSION_KEY[portal]);
@@ -139,20 +150,23 @@ export function getSession(portal: Portal): Session | null {
       return null;
     }
     const cached = snapshots[portal];
-    if (cached?.raw === raw) return cached.session;
-    const session = JSON.parse(raw) as Session;
-    snapshots[portal] = { raw, session };
-    return session;
+    if (cached?.raw === raw) return cached;
+    return cacheSession(portal, raw, JSON.parse(raw) as Session);
   } catch {
+    delete snapshots[portal];
     return null;
   }
+}
+
+export function getSession(portal: Portal): Session | null {
+  return getSnapshot(portal)?.session ?? null;
 }
 
 export function setSession(portal: Portal, session: Session): void {
   if (typeof window === "undefined") return;
   const raw = JSON.stringify(session);
   window.localStorage.setItem(SESSION_KEY[portal], raw);
-  snapshots[portal] = { raw, session };
+  cacheSession(portal, raw, session);
   delete logins[portal];
   notifySessionChange();
 }
@@ -238,32 +252,34 @@ async function raw<T>(session: Session | null, method: Method, path: string, bod
   return (await res.json()) as T;
 }
 
-/** Only the session that sent a request can accept its result or recover from a 401. */
+/** Reads and 401 recovery require the exact session. A successful write belongs to its owner. */
 async function authenticated<T>(
   portal: Portal,
+  method: Method,
   send: (session: Session) => Promise<T>,
-  owner = getSession(portal),
+  expected?: Session,
 ): Promise<T> {
-  if (!owner) throw sessionChanged();
-  let session = owner;
   for (let attempt = 0; ; attempt++) {
-    if (session !== getSession(portal)) throw sessionChanged();
+    const sent = getSnapshot(portal);
+    if (!sent || (expected && expected !== sent.session)) throw sessionChanged();
+    const { session } = sent;
     let result: T;
     try {
       result = await send(session);
     } catch (err) {
-      if (session !== getSession(portal)) throw sessionChanged();
+      if (sent !== getSnapshot(portal)) throw sessionChanged();
       if (attempt || !(err instanceof ApiError) || err.status !== 401) throw err;
-      session = await login(portal, portal === "client" ? session.user.id : undefined, session);
+      expected = await login(portal, portal === "client" ? session.user.id : undefined, session);
       continue;
     }
-    if (session !== getSession(portal)) throw sessionChanged();
+    const current = getSnapshot(portal);
+    if (method === "GET" ? sent !== current : sent.owner !== current?.owner) throw sessionChanged();
     return result;
   }
 }
 
 function call<T>(portal: Portal, method: Method, path: string, body?: unknown, form?: FormData): Promise<T> {
-  return authenticated(portal, (session) => raw<T>(session, method, path, body, form));
+  return authenticated(portal, method, (session) => raw<T>(session, method, path, body, form));
 }
 
 function qs(params: Record<string, string | number | boolean | null | undefined>): string {
@@ -313,7 +329,7 @@ export const publicApi = {
   meta: () => raw<Meta>(null, "GET", "/api/meta"),
   setDemoMode: (portal: Portal, mode: "sim" | "native") => call<AiMode>(portal, "POST", "/api/demo/mode", { mode }),
   // /me issues a token too. Keep the token actually validated, including on recovery.
-  me: (portal: Portal) => authenticated(portal, async (session) => {
+  me: (portal: Portal) => authenticated(portal, "GET", async (session) => {
     const fresh = await raw<Session>(session, "GET", "/api/auth/me");
     return { ...fresh, token: session.token };
   }),
@@ -332,7 +348,7 @@ async function finance<T>(path: string, belongsTo?: (data: T, id: string) => boo
   const session = getSession("client");
   const id = session?.client?.id;
   if (!id || id !== session.user.client_id) throw sessionChanged();
-  const data = await authenticated("client", (owner) => raw<T>(owner, "GET", `/api/client/finances/${path}`), session);
+  const data = await authenticated("client", "GET", (owner) => raw<T>(owner, "GET", `/api/client/finances/${path}`), session);
   if (belongsTo && !belongsTo(data, id)) throw new ApiError(409, "This report belongs to a different client.");
   return data;
 }
