@@ -14,7 +14,7 @@ import { PayablesTab } from "@/components/client/finances/payables-tab";
 import { PnlTab } from "@/components/client/finances/pnl-tab";
 import { ReceivablesTab } from "@/components/client/finances/receivables-tab";
 import { useHashTab } from "@/components/client/finances/use-hash-tab";
-import { clientApi } from "@/lib/api";
+import { clientApi, getSession, notifySessionChange } from "@/lib/api";
 import { dateLong, periodEnd, periodLabel as formatPeriod } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
@@ -53,8 +53,16 @@ function grokPrompt(tab: TabId, label: string, inProgressDate?: string): string 
 }
 
 export default function ClientFinancesPage() {
+  const { client, user } = usePortal();
+  const tabState = useHashTab<TabId>(TAB_IDS, "overview");
+  if (!client || client.id !== user.client_id) return <TabLoading rows={8} />;
+  // Keep the hash tab, but reset periods, reports and drill-downs before another client's first paint.
+  return <ClientFinances key={client.id} tabState={tabState} />;
+}
+
+function ClientFinances({ tabState }: { tabState: ReturnType<typeof useHashTab<TabId>> }) {
   const { client, meta } = usePortal();
-  const [tab, setTab, tabReady] = useHashTab<TabId>(TAB_IDS, "overview");
+  const [tab, setTab, tabReady] = tabState;
   const [picked, setPicked] = useState<string | null>(null);
 
   // newest first; the first one is the default
@@ -112,7 +120,18 @@ export default function ClientFinancesPage() {
         }
       />
 
-      <div className="@container">
+      <div
+        className="@container"
+        onClickCapture={(event) => {
+          // A click (including a drawer download) can beat another tab's storage event.
+          const stored = getSession("client");
+          if (!client || stored?.client?.id !== client.id || stored.user.client_id !== client.id || stored.client.name !== client.name) {
+            event.preventDefault();
+            event.stopPropagation();
+            notifySessionChange();
+          }
+        }}
+      >
         <Tabs label="Finance views" tabs={TABS} value={tab} onChange={(id) => setTab(id as TabId)} />
 
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label} className="pt-6 sm:pt-8">
